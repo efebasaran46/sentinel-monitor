@@ -29,9 +29,10 @@ import (
 )
 
 const (
-	maxMetricBodyBytes = 64 * 1024
-	maxLoginBodyBytes  = 8 * 1024
-	liveMetricTTL      = 3 * time.Second
+	maxMetricBodyBytes  = 64 * 1024
+	maxLoginBodyBytes   = 8 * 1024
+	maxCommandBodyBytes = 2 * 1024
+	liveMetricTTL       = 3 * time.Second
 )
 
 var metricFields = []string{
@@ -41,26 +42,32 @@ var metricFields = []string{
 }
 
 type Options struct {
-	AgentAlertURL string
-	SecureCookie  bool
-	Logger        *log.Logger
+	AgentAlertURL     string
+	ProcessControlURL string
+	AgentToken        string
+	HistoryRetention  time.Duration
+	SecureCookie      bool
+	Logger            *log.Logger
 }
 
 type Server struct {
-	store         *store.Store
-	aggregator    *aggregator.Aggregator
-	analyzer      *analyzer.Analyzer
-	sessions      *auth.Manager
-	alertURL      string
-	secureCookie  bool
-	logger        *log.Logger
-	alertClient   *http.Client
-	alertQueue    chan analyzer.Alert
-	hub           *hub
-	latestMu      sync.RWMutex
-	latestByPID   map[uint32]liveMetric
-	loginMu       sync.Mutex
-	loginAttempts map[string]loginAttempt
+	store            *store.Store
+	aggregator       *aggregator.Aggregator
+	analyzer         *analyzer.Analyzer
+	sessions         *auth.Manager
+	alertURL         string
+	controlURL       string
+	agentToken       string
+	historyRetention time.Duration
+	secureCookie     bool
+	logger           *log.Logger
+	alertClient      *http.Client
+	alertQueue       chan analyzer.Alert
+	hub              *hub
+	latestMu         sync.RWMutex
+	latestByPID      map[uint32]liveMetric
+	loginMu          sync.Mutex
+	loginAttempts    map[string]loginAttempt
 }
 
 type liveMetric struct {
@@ -80,13 +87,16 @@ func New(database *store.Store, processAggregator *aggregator.Aggregator,
 		options.Logger = log.New(io.Discard, "", 0)
 	}
 	return &Server{
-		store:        database,
-		aggregator:   processAggregator,
-		analyzer:     ruleAnalyzer,
-		sessions:     sessions,
-		alertURL:     options.AgentAlertURL,
-		secureCookie: options.SecureCookie,
-		logger:       options.Logger,
+		store:            database,
+		aggregator:       processAggregator,
+		analyzer:         ruleAnalyzer,
+		sessions:         sessions,
+		alertURL:         options.AgentAlertURL,
+		controlURL:       options.ProcessControlURL,
+		agentToken:       options.AgentToken,
+		historyRetention: options.HistoryRetention,
+		secureCookie:     options.SecureCookie,
+		logger:           options.Logger,
 		alertClient: &http.Client{
 			Timeout: 2 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -106,6 +116,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/logout", s.logout)
 	mux.HandleFunc("/api/metrics", s.receiveMetric)
 	mux.HandleFunc("/api/history", s.history)
+	mux.HandleFunc("/api/capabilities", s.capabilities)
+	mux.HandleFunc("/api/processes/terminate", s.terminateProcess)
 	mux.HandleFunc("/ws", s.webSocket)
 	mux.HandleFunc("/healthz", s.health)
 	dashboard, err := embeddedDashboard()
@@ -121,7 +133,17 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; connect-src 'self' ws: wss:")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; connect-src 'self' ws:")
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) AgentHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/metrics", s.receiveMetric)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -343,6 +365,92 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if !s.requireAuthentication(w, r) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{
+		"process_termination": s.controlURL != "" && s.agentToken != "",
+	})
+}
+
+func (s *Server) terminateProcess(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if !s.requireAuthentication(w, r) {
+		return
+	}
+	if s.controlURL == "" || s.agentToken == "" {
+		writeError(w, http.StatusServiceUnavailable, "process termination is not configured")
+		return
+	}
+
+	var target struct {
+		PID     uint32 `json:"pid"`
+		AppName string `json:"app_name"`
+	}
+	if err := decodeStrictJSON(w, r, maxCommandBodyBytes, &target); err != nil ||
+		target.PID <= 4 || strings.TrimSpace(target.AppName) == "" ||
+		strings.ContainsAny(target.AppName, `/\:`) {
+		writeError(w, http.StatusBadRequest, "invalid process termination request")
+		return
+	}
+
+	s.latestMu.RLock()
+	current, ok := s.latestByPID[target.PID]
+	s.latestMu.RUnlock()
+	if !ok || !current.updatedAt.After(time.Now().Add(-liveMetricTTL)) ||
+		!strings.EqualFold(strings.TrimSpace(current.metrics.AppName), strings.TrimSpace(target.AppName)) {
+		writeError(w, http.StatusConflict, "process is no longer present in the live process list")
+		return
+	}
+
+	payload, err := json.Marshal(target)
+	if err != nil {
+		s.logger.Printf("encode process termination request: %v", err)
+		writeError(w, http.StatusInternalServerError, "unable to encode process termination request")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.controlURL, bytes.NewReader(payload))
+	if err != nil {
+		s.logger.Printf("create process termination request: %v", err)
+		writeError(w, http.StatusInternalServerError, "unable to create process termination request")
+		return
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Agent-Token", s.agentToken)
+	response, err := s.alertClient.Do(request)
+	if err != nil {
+		s.logger.Printf("terminate PID %d through local agent: %v", target.PID, err)
+		writeError(w, http.StatusBadGateway, "local agent did not complete the request")
+		return
+	}
+	defer response.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
+	switch response.StatusCode {
+	case http.StatusOK:
+		writeJSON(w, http.StatusOK, map[string]string{"status": "terminated"})
+	case http.StatusNotFound:
+		writeError(w, http.StatusNotFound, "process has already exited")
+	case http.StatusConflict:
+		writeError(w, http.StatusConflict, "process identity changed; refresh the live list")
+	case http.StatusForbidden:
+		writeError(w, http.StatusForbidden, "protected process or invalid agent authorization")
+	default:
+		s.logger.Printf("local agent rejected termination for PID %d with HTTP %d",
+			target.PID, response.StatusCode)
+		writeError(w, http.StatusBadGateway, "local agent could not terminate the process")
+	}
+}
+
 func parseHistoryFilter(query url.Values) (store.HistoryFilter, error) {
 	filter := store.HistoryFilter{Limit: 100}
 	if rawPID := query.Get("pid"); rawPID != "" {
@@ -521,10 +629,14 @@ func (s *Server) pruneLoginAttemptsLocked(now time.Time) {
 
 func (s *Server) RunBackground(ctx context.Context) {
 	var workers sync.WaitGroup
-	workers.Add(2)
+	workers.Add(3)
 	go func() {
 		defer workers.Done()
 		s.summaryWriter(ctx)
+	}()
+	go func() {
+		defer workers.Done()
+		s.historyMaintainer(ctx)
 	}()
 	go func() {
 		defer workers.Done()
@@ -533,6 +645,40 @@ func (s *Server) RunBackground(ctx context.Context) {
 	<-ctx.Done()
 	s.hub.close()
 	workers.Wait()
+}
+
+func (s *Server) historyMaintainer(ctx context.Context) {
+	retention := s.historyRetention
+	if retention <= 0 {
+		retention = 90 * 24 * time.Hour
+	}
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+
+	maintain := func() {
+		cutoff := time.Now().Add(-retention)
+		removed, err := s.store.PruneHistory(ctx, cutoff)
+		if err != nil {
+			s.logger.Printf("prune expired history: %v", err)
+			return
+		}
+		if removed == 0 {
+			return
+		}
+		s.logger.Printf("pruned %d expired history records", removed)
+		if err := s.store.Compact(ctx); err != nil {
+			s.logger.Printf("compact SQLite database after history pruning: %v", err)
+		}
+	}
+	maintain()
+	for {
+		select {
+		case <-ticker.C:
+			maintain()
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func (s *Server) summaryWriter(ctx context.Context) {

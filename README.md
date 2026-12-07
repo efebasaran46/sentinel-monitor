@@ -18,17 +18,22 @@ The Go service and C++ agent run separately; the JSON format exchanged between t
 In a PowerShell window:
 
 ```powershell
-Set-Location .\\go-service
+Set-Location .\go-service
 $env:MONITOR_USERNAME = "admin"
 $env:MONITOR_PASSWORD = "A-STRONG-PASSWORD-OF-AT-LEAST-12-CHARACTERS"
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+$env:SENTINEL_AGENT_TOKEN = $token
+Write-Output "Copy this token into the elevated agent PowerShell window: $token"
 go test ./...
 go build ./cmd/monitor
-.\\monitor.exe
+.\monitor.exe
 ```
 
-By default, the service listens on `0.0.0.0:8080` and stores its SQLite database in `monitor.db` in the working directory. Open `http://localhost:8080` in your browser and sign in with the username and password you configured. Other devices can also connect using the LAN IP address of the computer running the service: `http://<computer-IP-address>:8080`.
+By default, the service listens over plain HTTP on `0.0.0.0:8080` and stores its SQLite database in `monitor.db` in the working directory. Open `http://localhost:8080` locally or `http://<computer-IP-address>:8080` from another device. The C++ agent sends metrics over HTTP to a separate listener bound only to `127.0.0.1:8081`.
 
-Using HTTP over a LAN does not encrypt the password or session cookie. On untrusted networks, configure the `MONITOR_TLS_CERT` and `MONITOR_TLS_KEY` environment variables with the paths to your certificate files to enable HTTPS. Also restrict firewall access to the required private network profile only.
+**Security warning:** HTTP does not encrypt login credentials, session cookies, or monitoring data. Use this service only on a trusted private network, restrict port 8080 with Windows Firewall, and never expose it to the public internet or forward the port from a router.
 
 ### 2. Build and run the C++ agent as an administrator
 
@@ -37,13 +42,14 @@ In a second PowerShell window, from the project root directory:
 ```powershell
 cmake -S .\cpp-agent -B .\cpp-agent\build
 cmake --build .\cpp-agent\build --config Release
-$agent = Get-ChildItem .\cpp-agent\\build -Filter cpp-agent.exe -Recurse |
+$env:SENTINEL_AGENT_TOKEN = "PASTE-THE-TOKEN-PRINTED-BY-THE-GO-SERVICE-WINDOW"
+$agent = Get-ChildItem .\cpp-agent\build -Filter cpp-agent.exe -Recurse |
     Select-Object -First 1
 if (-not $agent) { throw "cpp-agent.exe was not found" }
 Start-Process -FilePath $agent.FullName -Verb RunAs
 ```
 
-Approve the UAC administrator prompt. The agent sends metrics to the local Go service every second. Alert rules on the Go side forward alerts to the agent's `127.0.0.1:9090/alert` endpoint. The default values for this address and the service ports are configured in `cpp-agent`.
+Approve the UAC administrator prompt. The agent sends metrics to the local Go service every second. Alert rules forward alerts to `127.0.0.1:9090/alert`. When the same 64-character hexadecimal `SENTINEL_AGENT_TOKEN` is configured in both services, authenticated dashboard users can request termination of a displayed process. The agent rechecks the PID and executable name and refuses to terminate itself or Windows-directory processes. Generate a random shared token rather than using the documentation placeholder.
 
 ### 3. Connect from a phone or another LAN device
 
@@ -56,11 +62,11 @@ New-NetFirewallRule -DisplayName "Suspicious Activity Monitor" `
 
 ## Services and Features
 
-- **C++ agent (`cpp-agent`)**: Checks for administrator privileges; collects per-process CPU/RAM usage and active remote IP/port information; counts network bytes by PID using Kernel-Network ETW; sends metrics to the Go service using WinHTTP; and displays desktop alerts through a local HTTP endpoint.
-- **Go service (`go-service`)**: Validates the metrics contract; distributes live updates over WebSocket; applies threshold and anomaly rules; stores per-minute SQLite summaries and real-time alert records; and provides login and history-query APIs.
+- **C++ agent (`cpp-agent`)**: Checks for administrator privileges; collects per-process CPU/RAM usage and active remote IP/port information; counts network bytes by PID using Kernel-Network ETW; sends metrics to the Go service using WinHTTP; displays desktop alerts; and handles token-protected, identity-checked process termination requests on loopback.
+- **Go service (`go-service`)**: Serves the authenticated dashboard over HTTP; accepts local agent metrics on `127.0.0.1:8081`; distributes live updates over WebSocket; applies threshold and anomaly rules; stores per-minute SQLite summaries and real-time alert records; and provides process-control and history APIs.
 - **Embedded web dashboard**: HTML, CSS, and JavaScript are embedded in the Go binary using `go:embed`; Node.js or an external web server is not required. The dashboard provides live CPU/RAM/network views, process search and sorting, historical usage, and alert panels.
 
-The web dashboard and API are served by the same Go server. `POST /api/metrics` accepts connections only from loopback addresses; `/api/history` and `/ws` require authentication. Summaries are written to SQLite every minute, while live metrics are not saved to disk.
+The dashboard and APIs are served over HTTP. The separate metrics listener is bound only to loopback. `/api/history`, `/api/capabilities`, process-control APIs, and `/ws` require authentication. Summaries are written to SQLite every minute, while live metrics are not saved to disk.
 
 ## Configuration
 
@@ -68,11 +74,11 @@ Go service environment variables:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MONITOR_ADDR` | `0.0.0.0:8080` | HTTP/HTTPS listen address |
+| `MONITOR_ADDR` | `0.0.0.0:8080` | HTTP listen address |
 | `MONITOR_DB_PATH` | `monitor.db` | SQLite database file |
 | `MONITOR_USERNAME` | Required | Login username |
 | `MONITOR_PASSWORD` | Required | Password of at least 12 characters |
-| `MONITOR_TLS_CERT` / `MONITOR_TLS_KEY` | Empty | HTTPS certificate/key files; must be set together |
+| `SENTINEL_AGENT_TOKEN` | Empty | Optional 64-character hex secret; same value in both services enables process termination |
 | `MONITOR_CPU_THRESHOLD` | `85` | CPU alert threshold (%) |
 | `MONITOR_UPLOAD_THRESHOLD_BYTES` | `5242880` | Per-second upload alert threshold (5 MiB) |
 | `MONITOR_ALERT_COOLDOWN` | `60s` | Alert cooldown period for the same application |

@@ -128,3 +128,55 @@ func TestFileDatabasePersistsBetweenOpens(t *testing.T) {
 		t.Fatalf("alert did not survive database reopen: %+v", history.Alerts)
 	}
 }
+
+func TestPruneHistoryRemovesExpiredSummariesAndAlertsTogether(t *testing.T) {
+	database, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+
+	cutoff := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	summaries := []aggregator.Summary{
+		{WindowStart: cutoff.Add(-time.Minute), PID: 1, AppName: "old.exe", BytesSent: json.Number("1"), BytesRecv: json.Number("1"), RemoteIPs: []string{}},
+		{WindowStart: cutoff, PID: 2, AppName: "new.exe", BytesSent: json.Number("1"), BytesRecv: json.Number("1"), RemoteIPs: []string{}},
+	}
+	if err := database.SaveSummaries(context.Background(), summaries); err != nil {
+		t.Fatal(err)
+	}
+	for _, alert := range []analyzer.Alert{
+		{CreatedAt: cutoff.Add(-time.Microsecond), PID: 1, AppName: "old.exe", RemoteIPs: []string{}},
+		{CreatedAt: cutoff, PID: 2, AppName: "new.exe", RemoteIPs: []string{}},
+	} {
+		if err := database.SaveAlert(context.Background(), alert); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	removed, err := database.PruneHistory(context.Background(), cutoff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 2 {
+		t.Fatalf("pruned records = %d, want one summary and one alert", removed)
+	}
+	history, err := database.History(context.Background(), HistoryFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history.Summaries) != 1 || history.Summaries[0].AppName != "new.exe" ||
+		len(history.Alerts) != 1 || history.Alerts[0].AppName != "new.exe" {
+		t.Fatalf("retention removed the wrong rows: %+v", history)
+	}
+}
+
+func TestCompactDatabase(t *testing.T) {
+	database, err := Open(filepath.Join(t.TempDir(), "monitor.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if err := database.Compact(context.Background()); err != nil {
+		t.Fatalf("compact SQLite database: %v", err)
+	}
+}

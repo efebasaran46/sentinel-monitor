@@ -17,7 +17,8 @@ public:
     ~HttpMetricsClient();
 
     bool IsReady() const;
-    bool Post(const ProcessMetrics& metrics);
+    bool Post(const ProcessMetrics& metrics, DWORD* responseStatus = nullptr,
+              DWORD* winHttpError = nullptr, std::string* responseBody = nullptr);
 
 private:
     HINTERNET session_{};

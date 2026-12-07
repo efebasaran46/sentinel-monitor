@@ -98,6 +98,60 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+func (s *Store) PruneHistory(ctx context.Context, cutoff time.Time) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin history retention transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	cutoff = cutoff.UTC()
+	summaryCutoff := cutoff.Unix()
+	if cutoff.Nanosecond() != 0 {
+		summaryCutoff++
+	}
+	alertCutoff := cutoff.UnixMicro()
+	if cutoff.Nanosecond()%1000 != 0 {
+		alertCutoff++
+	}
+	summaries, err := tx.ExecContext(ctx, `DELETE FROM summaries WHERE window_start < ?`, summaryCutoff)
+	if err != nil {
+		return 0, fmt.Errorf("prune expired summaries: %w", err)
+	}
+	alerts, err := tx.ExecContext(ctx, `DELETE FROM alerts WHERE created_at < ?`, alertCutoff)
+	if err != nil {
+		return 0, fmt.Errorf("prune expired alerts: %w", err)
+	}
+	summaryCount, err := summaries.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count pruned summaries: %w", err)
+	}
+	alertCount, err := alerts.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count pruned alerts: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit history retention transaction: %w", err)
+	}
+	return summaryCount + alertCount, nil
+}
+
+func (s *Store) Compact(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `VACUUM`); err != nil {
+		return fmt.Errorf("vacuum SQLite database: %w", err)
+	}
+	var busy, logFrames, checkpointedFrames int
+	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).
+		Scan(&busy, &logFrames, &checkpointedFrames); err != nil {
+		return fmt.Errorf("truncate SQLite write-ahead log: %w", err)
+	}
+	if busy != 0 {
+		return fmt.Errorf("truncate SQLite write-ahead log: checkpoint is busy (%d of %d frames checkpointed)",
+			checkpointedFrames, logFrames)
+	}
+	return nil
+}
+
 func (s *Store) initialize(ctx context.Context) error {
 	statements := []string{
 		`PRAGMA journal_mode = WAL`,

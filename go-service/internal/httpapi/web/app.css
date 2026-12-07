@@ -112,6 +112,7 @@ button { color: inherit; }
 .button-wide span:last-child { margin-left: auto; font-size: 18px; }
 .form-error { margin: 0; color: #ff9aab; font-size: 12px; }
 .auth-foot { display: flex; align-items: center; gap: 9px; margin-top: 25px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+.auth-foot.http-warning { color: #ffc977; line-height: 1.5; }
 .auth-version { position: absolute; bottom: 20px; margin: 0; color: #4b5a72; font-size: 9px; font-weight: 750; letter-spacing: .17em; }
 .auth-version span { padding: 0 6px; color: #7385a7; }
 
@@ -234,6 +235,9 @@ button { color: inherit; }
 .ip-list { display: flex; align-items: center; gap: 4px; }
 .ip-chip { max-width: 180px; overflow: hidden; padding: 5px 7px; border: 1px solid rgba(109,140,255,.18); border-radius: 5px; background: rgba(109,140,255,.07); color: #b4c2e0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; text-overflow: ellipsis; }
 .ip-more { color: #97a6bf; font-size: 11px; }
+.terminate-button { min-height: 30px; padding: 0 10px; border: 1px solid rgba(255,113,135,.2); border-radius: 6px; background: rgba(255,113,135,.08); color: #ffadb9; cursor: pointer; font-size: 11px; font-weight: 650; }
+.terminate-button:hover { background: rgba(255,113,135,.16); }
+.terminate-button:disabled { cursor: wait; opacity: .6; }
 .empty-state { display: flex; min-height: 145px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); text-align: center; }
 .empty-state strong { color: #c6d1e4; font-size: 11px; }
 .empty-state > span:last-child { font-size: 10px; }
@@ -244,7 +248,8 @@ button { color: inherit; }
 .filter-field { display: grid; min-width: 145px; flex: 1; gap: 6px; color: #8998af; font-size: 9px; font-weight: 650; }
 .filter-field input { height: 35px; padding: 0 9px; font-size: 10px; }
 .filter-bar .button { min-width: 88px; }
-.history-summary { display: flex; align-items: center; justify-content: space-between; padding: 13px 17px; color: #c4d0e3; font-size: 10px; }
+.history-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 17px; color: #c4d0e3; font-size: 10px; }
+.history-summary > div:first-child { display: grid; gap: 4px; }
 .history-summary .muted { font-size: 9px; }
 .history-table { min-width: 850px; }
 .history-table td { padding-top: 5px; padding-bottom: 5px; }

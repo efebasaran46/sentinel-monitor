@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"errors"
 	"math"
 	"net/netip"
@@ -13,23 +14,23 @@ import (
 )
 
 type config struct {
-	address      string
-	databasePath string
-	username     string
-	password     string
-	tlsCert      string
-	tlsKey       string
-	alertConfig  analyzer.Config
+	address       string
+	databasePath  string
+	username      string
+	password      string
+	agentToken    string
+	retentionDays int
+	alertConfig   analyzer.Config
 }
 
 func loadConfig() (config, error) {
 	cfg := config{
-		address:      envOrDefault("MONITOR_ADDR", "0.0.0.0:8080"),
-		databasePath: envOrDefault("MONITOR_DB_PATH", "monitor.db"),
-		username:     strings.TrimSpace(os.Getenv("MONITOR_USERNAME")),
-		password:     os.Getenv("MONITOR_PASSWORD"),
-		tlsCert:      os.Getenv("MONITOR_TLS_CERT"),
-		tlsKey:       os.Getenv("MONITOR_TLS_KEY"),
+		address:       envOrDefault("MONITOR_ADDR", "0.0.0.0:8080"),
+		databasePath:  envOrDefault("MONITOR_DB_PATH", "monitor.db"),
+		username:      strings.TrimSpace(os.Getenv("MONITOR_USERNAME")),
+		password:      os.Getenv("MONITOR_PASSWORD"),
+		agentToken:    strings.TrimSpace(os.Getenv("SENTINEL_AGENT_TOKEN")),
+		retentionDays: 90,
 		alertConfig: analyzer.Config{
 			CPUThreshold:    85,
 			UploadThreshold: 5 * 1024 * 1024,
@@ -42,11 +43,20 @@ func loadConfig() (config, error) {
 	if len(cfg.password) < 12 {
 		return config{}, errors.New("MONITOR_PASSWORD must contain at least 12 characters")
 	}
-	if (cfg.tlsCert == "") != (cfg.tlsKey == "") {
-		return config{}, errors.New("MONITOR_TLS_CERT and MONITOR_TLS_KEY must be configured together")
+	if cfg.agentToken != "" {
+		decoded, err := hex.DecodeString(cfg.agentToken)
+		if err != nil || len(decoded) != 32 {
+			return config{}, errors.New("SENTINEL_AGENT_TOKEN must be exactly 64 hexadecimal characters")
+		}
 	}
 
 	var err error
+	if raw := os.Getenv("MONITOR_RETENTION_DAYS"); raw != "" {
+		cfg.retentionDays, err = strconv.Atoi(raw)
+		if err != nil || cfg.retentionDays < 1 || cfg.retentionDays > 36500 {
+			return config{}, errors.New("MONITOR_RETENTION_DAYS must be an integer from 1 to 36500")
+		}
+	}
 	if raw := os.Getenv("MONITOR_CPU_THRESHOLD"); raw != "" {
 		cfg.alertConfig.CPUThreshold, err = strconv.ParseFloat(raw, 64)
 		if err != nil || math.IsNaN(cfg.alertConfig.CPUThreshold) ||
@@ -120,6 +130,9 @@ func (c config) validate() error {
 	}
 	if strings.TrimSpace(c.databasePath) == "" {
 		return errors.New("MONITOR_DB_PATH cannot be empty")
+	}
+	if c.retentionDays < 1 || c.retentionDays > 36500 {
+		return errors.New("MONITOR_RETENTION_DAYS must be an integer from 1 to 36500")
 	}
 	if c.alertConfig.Cooldown < 0 {
 		return errors.New("alert cooldown cannot be negative")

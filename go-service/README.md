@@ -7,6 +7,12 @@ dashboard is embedded in the binary with `go:embed`.
 ```powershell
 $env:MONITOR_USERNAME = "admin"
 $env:MONITOR_PASSWORD = "replace-with-a-long-random-password"
+# Generate a random shared token; copy the printed value to the elevated agent shell.
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+$env:SENTINEL_AGENT_TOKEN = $token
+Write-Output "Copy this token into the elevated agent PowerShell window: $token"
 go test ./...
 go build ./cmd/monitor
 .\monitor.exe
@@ -15,13 +21,15 @@ go build ./cmd/monitor
 `MONITOR_USERNAME` and `MONITOR_PASSWORD` are required; the password must be at
 least 12 characters. The service listens on `0.0.0.0:8080` by default so other
 devices on the LAN can reach the dashboard/API. Open `http://localhost:8080`
-locally, or `http://<computer-LAN-IP>:8080` from another device.
-`POST /api/metrics` is restricted to loopback clients for the local C++ agent.
+locally or `http://<computer-LAN-IP>:8080` from another device.
 
-The login cookie is HttpOnly and SameSite=Strict. For LAN use, configure
-`MONITOR_TLS_CERT` and `MONITOR_TLS_KEY`; without TLS, credentials and cookies
-travel over plain HTTP, and the service logs a warning. Restrict access with a
-host firewall even when using TLS.
+The C++ agent sends metrics over HTTP to a separate loopback-only listener at
+`127.0.0.1:8081`; it is not exposed on the LAN.
+
+The login cookie is HttpOnly and SameSite=Strict. **HTTP does not encrypt
+credentials, session cookies, or monitoring data. Use only on a trusted private
+LAN, restrict access with Windows Firewall, and never expose or port-forward
+port 8080 to the public internet.**
 
 ## Endpoints
 
@@ -31,9 +39,21 @@ host firewall even when using TLS.
 - `POST /api/metrics` accepts one object matching
   `../contracts/metrics.schema.json`.
 - `GET /ws` requires a session cookie and streams live metric objects.
+- `GET /api/capabilities` reports protected process-control capabilities.
+- `POST /api/processes/terminate` requires a session and a current PID/app-name
+  pair from the live process list. The agent rechecks the executable identity,
+  refuses its own process and Windows-directory processes, and requires the
+  shared agent token before terminating.
 - `GET /api/history` requires a session cookie and returns `summaries` and
   `alerts`. Optional filters: `pid`, `app_name`, RFC3339 `from`/`to`, and
   `limit` (1-1000).
+
+The usage-history and security-alert screens can hide displayed entries in the
+current browser; these controls do not delete database rows. Persisted summaries
+and alerts are automatically pruned together according to the retention period.
+Maintenance runs at startup and once per day. When rows are removed, the service
+vacuums SQLite and truncates its WAL to reclaim disk space; maintenance errors
+are logged.
 
 Summaries are written once per minute. Alerts are stored immediately and sent
 to `http://127.0.0.1:9090/alert`. Default rules flag CPU above 85%, upload above
@@ -45,8 +65,11 @@ Repeated alerts for one application are suppressed for 60 seconds.
 
 - `MONITOR_ADDR` (default `0.0.0.0:8080`)
 - `MONITOR_DB_PATH` (default `monitor.db`)
+- `MONITOR_RETENTION_DAYS` (default `90`; accepted range `1`-`36500`)
 - `MONITOR_USERNAME`, `MONITOR_PASSWORD` (required)
-- `MONITOR_TLS_CERT`, `MONITOR_TLS_KEY` (set both to enable HTTPS)
+- `SENTINEL_AGENT_TOKEN` (optional 64-character hexadecimal token; set the
+  same value for Go and C++ to enable process termination)
+- Local C++ metrics listener (fixed at `127.0.0.1:8081`)
 - `MONITOR_CPU_THRESHOLD` (default `85`)
 - `MONITOR_UPLOAD_THRESHOLD_BYTES` (default `5242880`, bytes per sample)
 - `MONITOR_ALERT_COOLDOWN` (default `60s`)

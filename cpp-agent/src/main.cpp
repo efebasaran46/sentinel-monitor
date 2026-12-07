@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
 #include <thread>
 
@@ -101,8 +102,11 @@ int main() {
     }
 
     std::cout << "C++ ajan calisiyor. Uyari dinleyicisi: 127.0.0.1:9090\n"
-              << "Metrikler Go servisine localhost:8080/api/metrics adresine gonderiliyor. "
+              << "Metrikler Go servisine 127.0.0.1:8081/api/metrics adresine gonderiliyor. "
                  "Cikmak icin Ctrl+C.\n";
+    if (std::getenv("SENTINEL_AGENT_TOKEN") == nullptr) {
+        std::cerr << "Surec kapatma devre disi: SENTINEL_AGENT_TOKEN ayarlanmamis.\n";
+    }
 
     monitor::ProcessCollector processCollector;
     bool previousPostSucceeded = true;
@@ -110,16 +114,27 @@ int main() {
 
     while (g_running.load()) {
         nextSample += std::chrono::seconds(1);
+
         const auto traffic = networkTrace.Drain();
         const auto metrics = processCollector.Collect(traffic);
 
         for (const auto& entry : metrics) {
-            const bool posted = httpClient.Post(entry.second);
+            DWORD responseStatus = 0;
+            DWORD winHttpError = ERROR_SUCCESS;
+            std::string responseBody;
+            const bool posted = httpClient.Post(
+                entry.second, &responseStatus, &winHttpError, &responseBody);
             if (posted != previousPostSucceeded) {
-                std::cerr << (posted
-                                  ? "Go servisine metrik iletimi yeniden basarili.\n"
-                                  : "Go servisine metrik iletilemiyor; servis localhost:8080 "
-                                    "adresinde calisiyor mu?\n");
+                if (posted) {
+                    std::cerr << "Go servisine metrik iletimi yeniden basarili.\n";
+                } else if (responseStatus != 0) {
+                    std::cerr << "Go servisi 127.0.0.1:8081/api/metrics istegini HTTP "
+                              << responseStatus << " koduyla reddetti: " << responseBody << '\n';
+                } else {
+                    std::cerr << "Go servisine metrik iletilemiyor; 127.0.0.1:8081 icin "
+                                 "WinHTTP hata kodu "
+                              << winHttpError << ".\n";
+                }
                 previousPostSucceeded = posted;
             }
             if (!posted) {

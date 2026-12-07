@@ -22,12 +22,14 @@ build.ninja
 *.a
 *.dll
 *.exe
+*.exe~
 
 # Local credentials, certificates, and keys
 .env
 .env.*
 !.env.example
 *.pem
+*.crt
 *.key
 *.pfx
 

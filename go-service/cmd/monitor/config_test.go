@@ -7,13 +7,13 @@ func TestLoadConfigRequiresCredentialsAndKeepsDefaults(t *testing.T) {
 	t.Setenv("MONITOR_PASSWORD", "")
 	t.Setenv("MONITOR_ADDR", "")
 	t.Setenv("MONITOR_DB_PATH", "")
-	t.Setenv("MONITOR_TLS_CERT", "")
-	t.Setenv("MONITOR_TLS_KEY", "")
+	t.Setenv("MONITOR_RETENTION_DAYS", "")
 	t.Setenv("MONITOR_CPU_THRESHOLD", "")
 	t.Setenv("MONITOR_UPLOAD_THRESHOLD_BYTES", "")
 	t.Setenv("MONITOR_ALERT_COOLDOWN", "")
 	t.Setenv("MONITOR_BLOCKED_IPS", "")
 	t.Setenv("MONITOR_BLOCKED_PORTS", "")
+	t.Setenv("SENTINEL_AGENT_TOKEN", "")
 	if _, err := loadConfig(); err == nil {
 		t.Fatal("expected credentials to be required")
 	}
@@ -27,10 +27,30 @@ func TestLoadConfigRequiresCredentialsAndKeepsDefaults(t *testing.T) {
 	if cfg.address != "0.0.0.0:8080" || cfg.databasePath != "monitor.db" {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
+	if cfg.retentionDays != 90 {
+		t.Fatalf("retention days = %d, want default 90", cfg.retentionDays)
+	}
 	if cfg.alertConfig.CPUThreshold != 85 ||
 		cfg.alertConfig.UploadThreshold != 5*1024*1024 ||
 		cfg.alertConfig.Cooldown.Seconds() != 60 {
 		t.Fatalf("unexpected analyzer defaults: %+v", cfg.alertConfig)
+	}
+}
+
+func TestLoadConfigValidatesRetentionDays(t *testing.T) {
+	t.Setenv("MONITOR_USERNAME", "admin")
+	t.Setenv("MONITOR_PASSWORD", "long-enough-test-password")
+	t.Setenv("MONITOR_RETENTION_DAYS", "0")
+	if _, err := loadConfig(); err == nil {
+		t.Fatal("expected invalid retention period to be rejected")
+	}
+	t.Setenv("MONITOR_RETENTION_DAYS", "120")
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.retentionDays != 120 {
+		t.Fatalf("retention days = %d, want 120", cfg.retentionDays)
 	}
 }
 
@@ -69,14 +89,19 @@ func TestLoadConfigRejectsInvalidBlockedDestinations(t *testing.T) {
 	}
 }
 
-func TestLoadConfigRejectsMismatchedTLSFiles(t *testing.T) {
+func TestLoadConfigValidatesAgentToken(t *testing.T) {
 	t.Setenv("MONITOR_USERNAME", "admin")
 	t.Setenv("MONITOR_PASSWORD", "long-enough-test-password")
-	t.Setenv("MONITOR_TLS_CERT", "cert.pem")
-	t.Setenv("MONITOR_TLS_KEY", "")
-	t.Setenv("MONITOR_BLOCKED_IPS", "")
-	t.Setenv("MONITOR_BLOCKED_PORTS", "")
+	t.Setenv("SENTINEL_AGENT_TOKEN", "too-short")
 	if _, err := loadConfig(); err == nil {
-		t.Fatal("expected incomplete TLS configuration to be rejected")
+		t.Fatal("expected malformed agent token to be rejected")
+	}
+	t.Setenv("SENTINEL_AGENT_TOKEN", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.agentToken == "" {
+		t.Fatal("agent token was not loaded")
 	}
 }

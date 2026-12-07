@@ -56,15 +56,45 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="loginForm"`) {
 		t.Fatalf("dashboard response status=%d body=%s", response.Code, response.Body.String())
 	}
-	if response.Header().Get("Content-Security-Policy") == "" {
+	csp := response.Header().Get("Content-Security-Policy")
+	if csp == "" || !strings.Contains(csp, "ws:") {
 		t.Fatal("dashboard response is missing its content security policy")
+	}
+	if !strings.Contains(response.Body.String(), `id="clearHistory"`) ||
+		!strings.Contains(response.Body.String(), `id="restoreDismissedHistory"`) {
+		t.Fatal("dashboard is missing the local usage-history visibility controls")
 	}
 
 	request = httptest.NewRequest(http.MethodGet, "/app.js", nil)
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "openWebSocket") {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "openWebSocket") ||
+		!strings.Contains(response.Body.String(), "new WebSocket(`ws://") {
 		t.Fatalf("embedded JavaScript response status=%d", response.Code)
+	}
+}
+
+func TestUsageHistoryHasNoDeleteEndpoint(t *testing.T) {
+	api, database := newTestServer(t, "")
+	if err := database.SaveAlert(context.Background(), analyzer.Alert{
+		CreatedAt: time.Now().UTC(),
+		PID:       9,
+		AppName:   "kept.exe",
+		RemoteIPs: []string{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	api.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/api/history", nil))
+	if response.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("history delete status = %d, want %d", response.Code, http.StatusMethodNotAllowed)
+	}
+	history, err := database.History(context.Background(), store.HistoryFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history.Summaries) != 0 || len(history.Alerts) != 1 || history.Alerts[0].AppName != "kept.exe" {
+		t.Fatalf("history unexpectedly changed after rejected delete: %+v", history)
 	}
 }
 
@@ -147,6 +177,94 @@ func TestStaleLiveMetricsArePrunedAfterThreeSeconds(t *testing.T) {
 	}
 }
 
+func TestTerminateProcessRequiresSessionAndCurrentPIDIdentity(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	requestReceived := make(chan struct{}, 1)
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("X-Agent-Token"); got != token {
+			t.Errorf("agent token = %q, want configured token", got)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+
+		var target struct {
+			PID     uint32 `json:"pid"`
+			AppName string `json:"app_name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&target); err != nil {
+			t.Errorf("decode termination request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if target.PID != 9876 || target.AppName != "sample.exe" {
+			t.Errorf("agent received unexpected target: %+v", target)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		requestReceived <- struct{}{}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer agent.Close()
+
+	api, _ := newTestServer(t, "")
+	api.controlURL = agent.URL
+	api.agentToken = token
+	api.latestMu.Lock()
+	api.latestByPID[9876] = liveMetric{
+		metrics:   contract.ProcessMetrics{PID: 9876, AppName: "sample.exe"},
+		updatedAt: time.Now(),
+	}
+	api.latestMu.Unlock()
+	handler := api.Handler()
+
+	body := `{"pid":9876,"app_name":"sample.exe"}`
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/processes/terminate", strings.NewReader(body)))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated terminate status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+
+	login := httptest.NewRequest(http.MethodPost, "/api/login",
+		strings.NewReader(`{"username":"admin","password":"test-password-123"}`))
+	loginResponse := httptest.NewRecorder()
+	handler.ServeHTTP(loginResponse, login)
+	if loginResponse.Code != http.StatusOK {
+		t.Fatalf("login status = %d, want %d", loginResponse.Code, http.StatusOK)
+	}
+	cookie := loginResponse.Result().Cookies()[0]
+
+	capabilities := httptest.NewRequest(http.MethodGet, "/api/capabilities", nil)
+	capabilities.AddCookie(cookie)
+	capabilitiesResponse := httptest.NewRecorder()
+	handler.ServeHTTP(capabilitiesResponse, capabilities)
+	if capabilitiesResponse.Code != http.StatusOK ||
+		!strings.Contains(capabilitiesResponse.Body.String(), `"process_termination":true`) {
+		t.Fatalf("termination capability response = %d %s", capabilitiesResponse.Code, capabilitiesResponse.Body.String())
+	}
+
+	terminateRequest := httptest.NewRequest(http.MethodPost, "/api/processes/terminate", strings.NewReader(body))
+	terminateRequest.AddCookie(cookie)
+	terminateResponse := httptest.NewRecorder()
+	handler.ServeHTTP(terminateResponse, terminateRequest)
+	if terminateResponse.Code != http.StatusOK {
+		t.Fatalf("terminate status = %d, want %d; body=%s", terminateResponse.Code, http.StatusOK, terminateResponse.Body)
+	}
+	select {
+	case <-requestReceived:
+	case <-time.After(time.Second):
+		t.Fatal("termination request was not forwarded to the local agent")
+	}
+
+	mismatch := httptest.NewRequest(http.MethodPost, "/api/processes/terminate",
+		strings.NewReader(`{"pid":9876,"app_name":"other.exe"}`))
+	mismatch.AddCookie(cookie)
+	mismatchResponse := httptest.NewRecorder()
+	handler.ServeHTTP(mismatchResponse, mismatch)
+	if mismatchResponse.Code != http.StatusConflict {
+		t.Fatalf("stale process identity status = %d, want %d", mismatchResponse.Code, http.StatusConflict)
+	}
+}
+
 func TestHistoryAndWebSocketRequireAuthentication(t *testing.T) {
 	api, _ := newTestServer(t, "")
 	handler := api.Handler()
@@ -223,6 +341,22 @@ func TestLoginRateLimit(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusTooManyRequests {
 		t.Fatalf("rate-limited login status = %d, want %d", response.Code, http.StatusTooManyRequests)
+	}
+}
+
+func TestSecureCookieOptionMarksSessionCookieSecure(t *testing.T) {
+	api, _ := newTestServer(t, "")
+	api.secureCookie = true
+	request := httptest.NewRequest(http.MethodPost, "/api/login",
+		strings.NewReader(`{"username":"admin","password":"test-password-123"}`))
+	response := httptest.NewRecorder()
+	api.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("login status = %d, want %d", response.Code, http.StatusOK)
+	}
+	cookies := response.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].Secure {
+		t.Fatalf("TLS-enabled login did not set a Secure cookie: %v", cookies)
 	}
 }
 

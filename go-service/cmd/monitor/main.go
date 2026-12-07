@@ -2,15 +2,12 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -21,7 +18,11 @@ import (
 	"supheli-aktivite-araci/go-service/internal/store"
 )
 
-const agentAlertURL = "http://127.0.0.1:9090/alert"
+const (
+	agentAlertURL     = "http://127.0.0.1:9090/alert"
+	agentTerminateURL = "http://127.0.0.1:9090/terminate"
+	agentMetricsAddr  = "127.0.0.1:8081"
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -38,12 +39,13 @@ func run() error {
 	if err := cfg.validate(); err != nil {
 		return err
 	}
-
 	logger := log.New(os.Stdout, "monitor: ", log.LstdFlags|log.LUTC)
-	logger.Printf("starting with address=%s database=%s tls=%t",
-		cfg.address, cfg.databasePath, cfg.tlsCert != "")
-	if cfg.tlsCert == "" && !isLoopbackBind(cfg.address) {
-		logger.Print("WARNING: LAN access is using plain HTTP; configure MONITOR_TLS_CERT and MONITOR_TLS_KEY to protect credentials and session cookies in transit")
+
+	logger.Printf("starting HTTP monitor server with address=%s database=%s retention_days=%d",
+		cfg.address, cfg.databasePath, cfg.retentionDays)
+	logger.Print("WARNING: HTTP traffic is unencrypted; use only on a trusted local network and do not expose port 8080 to the internet")
+	if cfg.agentToken == "" {
+		logger.Print("NOTICE: process termination is disabled; set SENTINEL_AGENT_TOKEN to the same 64-character hex token in both services")
 	}
 
 	database, err := store.Open(cfg.databasePath)
@@ -63,9 +65,12 @@ func run() error {
 		analyzer.New(cfg.alertConfig),
 		sessions,
 		httpapi.Options{
-			AgentAlertURL: agentAlertURL,
-			SecureCookie:  cfg.tlsCert != "",
-			Logger:        logger,
+			AgentAlertURL:     agentAlertURL,
+			ProcessControlURL: agentTerminateURL,
+			AgentToken:        cfg.agentToken,
+			HistoryRetention:  time.Duration(cfg.retentionDays) * 24 * time.Hour,
+			SecureCookie:      false,
+			Logger:            logger,
 		},
 	)
 
@@ -77,8 +82,13 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 * 1024,
 	}
-	if cfg.tlsCert != "" {
-		server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	agentServer := &http.Server{
+		Addr:              agentMetricsAddr,
+		Handler:           api.AgentHandler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    16 * 1024,
 	}
 
 	signalContext, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -92,16 +102,17 @@ func run() error {
 		close(backgroundDone)
 	}()
 
-	serverErrors := make(chan error, 1)
+	serverErrors := make(chan error, 2)
 	go func() {
-		var serveErr error
-		if cfg.tlsCert == "" {
-			serveErr = server.ListenAndServe()
-		} else {
-			serveErr = server.ListenAndServeTLS(cfg.tlsCert, cfg.tlsKey)
-		}
+		serveErr := server.ListenAndServe()
 		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			serverErrors <- serveErr
+			serverErrors <- fmt.Errorf("HTTP server: %w", serveErr)
+		}
+	}()
+	go func() {
+		serveErr := agentServer.ListenAndServe()
+		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			serverErrors <- fmt.Errorf("local metrics server: %w", serveErr)
 		}
 	}()
 
@@ -113,31 +124,16 @@ func run() error {
 	}
 
 	shutdownContext, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	shutdownErr := server.Shutdown(shutdownContext)
+	shutdownErr := errors.Join(server.Shutdown(shutdownContext), agentServer.Shutdown(shutdownContext))
 	shutdownCancel()
 	cancel()
 	<-backgroundDone
 
 	if serverErr != nil {
-		return fmt.Errorf("HTTP server: %w", serverErr)
+		return serverErr
 	}
 	if shutdownErr != nil {
 		return fmt.Errorf("shutdown HTTP server: %w", shutdownErr)
 	}
 	return nil
-}
-
-func isLoopbackBind(address string) bool {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return false
-	}
-	if host == "" {
-		return false
-	}
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }

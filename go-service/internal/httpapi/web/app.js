@@ -6,6 +6,7 @@
   const liveMetricLastSeen = new Map();
   const liveMetricTTL = 3000;
   const dismissedAlertStorageKey = "supheli.dismissed-alerts.v1";
+  const dismissedHistoryStorageKey = "supheli.dismissed-history.v1";
   const chartHistory = { cpu: [], down: [], up: [] };
   const maxPoints = 60;
   let socket = null;
@@ -16,7 +17,10 @@
   let sortDirection = -1;
   let currentView = "live";
   let latestAlerts = [];
+  let latestSummaries = [];
   let dismissedAlertKeys = readDismissedAlertKeys();
+  let dismissedHistoryKeys = readDismissedHistoryKeys();
+  let processTerminationEnabled = false;
 
   const loginView = $("#loginView");
   const appView = $("#appView");
@@ -59,6 +63,37 @@
     }
   }
 
+  function readDismissedHistoryKeys() {
+    try {
+      const saved = window.localStorage.getItem(dismissedHistoryStorageKey);
+      if (!saved) return new Set();
+      const parsed = JSON.parse(saved);
+      if (!Array.isArray(parsed) || parsed.some((key) => typeof key !== "string")) {
+        throw new Error("Stored dismissed history list is invalid");
+      }
+      return new Set(parsed);
+    } catch (error) {
+      console.error("Could not load dismissed history from browser storage:", error);
+      return new Set();
+    }
+  }
+
+  function saveDismissedHistoryKeys(keys) {
+    try {
+      window.localStorage.setItem(dismissedHistoryStorageKey, JSON.stringify(Array.from(keys)));
+      dismissedHistoryKeys = keys;
+      return true;
+    } catch (error) {
+      console.error("Could not save dismissed history to browser storage:", error);
+      showToast("Geçmiş temizlenemedi; tarayıcı depolama alanı kullanılamıyor.");
+      return false;
+    }
+  }
+
+  function summaryKey(summary) {
+    return JSON.stringify([summary.window_start || "", summary.pid, summary.app_name || ""]);
+  }
+
   function alertKey(alert) {
     return JSON.stringify([alert.created_at || "", alert.pid, alert.rule || ""]);
   }
@@ -80,6 +115,7 @@
     appView.hidden = false;
     openWebSocket();
     renderLive();
+    loadCapabilities().catch((error) => showToast(error.message));
     loadHistory().catch((error) => showToast(error.message));
   }
 
@@ -163,8 +199,7 @@
     window.clearTimeout(reconnectTimer);
     if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
     setConnection(false, "Bağlanıyor");
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    socket = new WebSocket(`ws://${window.location.host}/ws`);
     socket.addEventListener("open", () => {
       reconnectDelay = 1000;
       setConnection(true, "Canlı");
@@ -192,6 +227,13 @@
         reconnectDelay = Math.min(reconnectDelay * 2, 30000);
       }
     });
+  }
+
+  async function loadCapabilities() {
+    const capabilities = await requestJSON("/api/capabilities");
+    processTerminationEnabled = Boolean(capabilities && capabilities.process_termination);
+    $("#terminationHeader").hidden = !processTerminationEnabled;
+    renderLive();
   }
 
   function setConnection(connected, text) {
@@ -402,6 +444,18 @@
       if (!ips.length) ipList.textContent = "—";
       ipCell.append(ipList);
       row.append(ipCell);
+      if (processTerminationEnabled) {
+        const actionCell = document.createElement("td");
+        const terminateButton = document.createElement("button");
+        terminateButton.className = "terminate-button";
+        terminateButton.type = "button";
+        terminateButton.dataset.terminatePid = String(metric.pid);
+        terminateButton.dataset.appName = String(metric.app_name || "");
+        terminateButton.textContent = "Kapat";
+        terminateButton.setAttribute("aria-label", `${metric.app_name || "Uygulama"} uygulamasını kapat`);
+        actionCell.append(terminateButton);
+        row.append(actionCell);
+      }
       body.append(row);
     }
     $("#visibleProcessCount").textContent = String(filtered.length);
@@ -423,6 +477,31 @@
   }
 
   $("#processSearch").addEventListener("input", renderLive);
+  $("#processRows").addEventListener("click", async (event) => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest("button[data-terminate-pid]");
+    if (!button) return;
+    const pid = Number(button.dataset.terminatePid);
+    const appName = button.dataset.appName || "Uygulama";
+    if (!Number.isInteger(pid) || pid <= 4 || !processTerminationEnabled) return;
+    if (!window.confirm(`${appName} (PID: ${pid}) sürecini kapatmak istiyor musunuz? Açık çalışmalar kaybolabilir.`)) {
+      return;
+    }
+
+    button.disabled = true;
+    try {
+      await requestJSON("/api/processes/terminate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pid, app_name: appName }),
+      });
+      showToast(`${appName} (PID: ${pid}) kapatıldı.`);
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
   document.querySelectorAll("[data-sort]").forEach((button) => {
     button.addEventListener("click", () => {
       const key = button.dataset.sort;
@@ -467,14 +546,17 @@
     const result = await requestJSON(historyURL());
     if (!result) return;
     latestAlerts = Array.isArray(result.alerts) ? result.alerts : [];
-    renderHistory(Array.isArray(result.summaries) ? result.summaries : []);
+    latestSummaries = Array.isArray(result.summaries) ? result.summaries : [];
+    renderHistory(latestSummaries);
     renderAlerts(latestAlerts);
   }
 
   function renderHistory(summaries) {
     const rows = $("#historyRows");
     rows.replaceChildren();
-    for (const summary of summaries) {
+    const visibleSummaries = summaries.filter((summary) => !dismissedHistoryKeys.has(summaryKey(summary)));
+    const hiddenCount = summaries.length - visibleSummaries.length;
+    for (const summary of visibleSummaries) {
       const row = document.createElement("tr");
       const start = new Date(summary.window_start);
       const end = new Date(summary.window_end);
@@ -488,8 +570,15 @@
       appendCell(row, (summary.remote_ips || []).join(", ") || "—");
       rows.append(row);
     }
-    $("#emptyHistory").hidden = summaries.length !== 0;
-    $("#historyCount").textContent = `${summaries.length} kayıt`;
+    $("#emptyHistory").hidden = visibleSummaries.length !== 0;
+    $("#emptyHistory").querySelector("strong").textContent =
+      hiddenCount > 0 ? "Görüntülenen kayıt yok" : "Kayıt bulunamadı";
+    $("#emptyHistory").querySelector("span:last-child").textContent = hiddenCount > 0
+      ? "Temizlenen kullanım geçmişi bu tarayıcıda gizli; veritabanındaki kayıtlar korunuyor."
+      : "Farklı bir uygulama veya zaman aralığı deneyin.";
+    $("#historyCount").textContent = `${visibleSummaries.length} kayıt`;
+    $("#clearHistory").disabled = visibleSummaries.length === 0;
+    $("#restoreDismissedHistory").hidden = hiddenCount === 0;
   }
 
   function renderAlerts(alerts) {
@@ -557,6 +646,21 @@
     if (saveDismissedAlertKeys(new Set())) {
       renderAlerts(latestAlerts);
       showToast("Gizlenen uyarılar yeniden gösteriliyor.");
+    }
+  });
+
+  $("#clearHistory").addEventListener("click", () => {
+    const keys = new Set(dismissedHistoryKeys);
+    for (const summary of latestSummaries) keys.add(summaryKey(summary));
+    if (saveDismissedHistoryKeys(keys)) {
+      renderHistory(latestSummaries);
+      showToast("Kullanım geçmişi bu tarayıcıda gizlendi; kayıtlar korunuyor.");
+    }
+  });
+  $("#restoreDismissedHistory").addEventListener("click", () => {
+    if (saveDismissedHistoryKeys(new Set())) {
+      renderHistory(latestSummaries);
+      showToast("Gizlenen kullanım geçmişi yeniden gösteriliyor.");
     }
   });
 

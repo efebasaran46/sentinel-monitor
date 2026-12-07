@@ -7,15 +7,20 @@
 #include <charconv>
 #include <cctype>
 #include <cstdint>
+#include <iomanip>
 #include <iostream>
+#include <limits>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace monitor {
 namespace {
 
 constexpr std::size_t kMaxRequestBytes = 32 * 1024;
+constexpr std::size_t kAgentTokenLength = 64;
 constexpr unsigned int kMaxAlertWindows = 8;
 std::atomic<unsigned int> g_activeAlertWindows{0};
 
@@ -308,6 +313,207 @@ bool ParseContentLength(const std::string& headers, std::size_t& length) {
     return false;
 }
 
+bool ReadHeader(const std::string& headers, const std::string& name, std::string& value) {
+    std::size_t lineStart = headers.find("\r\n");
+    if (lineStart == std::string::npos) {
+        return false;
+    }
+    lineStart += 2;
+    while (lineStart < headers.size()) {
+        const std::size_t lineEnd = headers.find("\r\n", lineStart);
+        if (lineEnd == std::string::npos || lineEnd == lineStart) {
+            break;
+        }
+        const std::string line = headers.substr(lineStart, lineEnd - lineStart);
+        const std::size_t colon = line.find(':');
+        if (colon != std::string::npos && LowerAscii(line.substr(0, colon)) == LowerAscii(name)) {
+            const auto first = line.find_first_not_of(" \t", colon + 1);
+            if (first == std::string::npos) {
+                return false;
+            }
+            const auto last = line.find_last_not_of(" \t");
+            value = line.substr(first, last - first + 1);
+            return true;
+        }
+        lineStart = lineEnd + 2;
+    }
+    return false;
+}
+
+bool IsHexToken(const std::string& token) {
+    if (token.size() != kAgentTokenLength) {
+        return false;
+    }
+    return std::all_of(token.begin(), token.end(), [](unsigned char ch) {
+        return std::isxdigit(ch) != 0;
+    });
+}
+
+bool ConstantTimeEquals(const std::string& left, const std::string& right) {
+    std::size_t difference = left.size() ^ right.size();
+    for (std::size_t index = 0; index < kAgentTokenLength; ++index) {
+        const unsigned char a = index < left.size() ? static_cast<unsigned char>(left[index]) : 0;
+        const unsigned char b = index < right.size() ? static_cast<unsigned char>(right[index]) : 0;
+        difference |= a ^ b;
+    }
+    return difference == 0;
+}
+
+bool IsAuthorizedTermination(const std::string& headers) {
+    std::array<char, kAgentTokenLength + 1> configuredToken{};
+    const DWORD length = GetEnvironmentVariableA(
+        "SENTINEL_AGENT_TOKEN", configuredToken.data(),
+        static_cast<DWORD>(configuredToken.size()));
+    if (length != kAgentTokenLength) {
+        return false;
+    }
+    const std::string expected(configuredToken.data(), length);
+    if (!IsHexToken(expected)) {
+        return false;
+    }
+    std::string supplied;
+    return ReadHeader(headers, "X-Agent-Token", supplied) &&
+           IsHexToken(supplied) && ConstantTimeEquals(expected, supplied);
+}
+
+bool ExtractTerminateTarget(const std::string& json, DWORD& pid, std::string& appName) {
+    std::size_t position = 0;
+    SkipWhitespace(json, position);
+    if (position >= json.size() || json[position++] != '{') {
+        return false;
+    }
+
+    bool hasPID = false;
+    bool hasAppName = false;
+    SkipWhitespace(json, position);
+    while (position < json.size() && json[position] != '}') {
+        std::string key;
+        if (!ParseJsonString(json, position, key)) {
+            return false;
+        }
+        SkipWhitespace(json, position);
+        if (position >= json.size() || json[position++] != ':') {
+            return false;
+        }
+        SkipWhitespace(json, position);
+
+        if (key == "pid" && !hasPID) {
+            const std::size_t start = position;
+            while (position < json.size() && json[position] >= '0' && json[position] <= '9') {
+                ++position;
+            }
+            std::uint32_t parsedPID = 0;
+            const auto result =
+                std::from_chars(json.data() + start, json.data() + position, parsedPID);
+            if (start == position || result.ec != std::errc{} ||
+                result.ptr != json.data() + position || parsedPID <= 4) {
+                return false;
+            }
+            pid = parsedPID;
+            hasPID = true;
+        } else if (key == "app_name" && !hasAppName) {
+            if (!ParseJsonString(json, position, appName) || appName.empty() ||
+                appName.size() > 260 || appName.find_first_of("/\\:") != std::string::npos) {
+                return false;
+            }
+            hasAppName = true;
+        } else {
+            return false;
+        }
+
+        SkipWhitespace(json, position);
+        if (position < json.size() && json[position] == ',') {
+            ++position;
+            SkipWhitespace(json, position);
+        } else {
+            break;
+        }
+    }
+
+    if (position >= json.size() || json[position++] != '}') {
+        return false;
+    }
+    SkipWhitespace(json, position);
+    return hasPID && hasAppName && position == json.size();
+}
+
+bool IsProtectedWindowsPath(const std::wstring& imagePath) {
+    std::array<wchar_t, MAX_PATH + 1> windowsDirectory{};
+    const UINT length = GetWindowsDirectoryW(
+        windowsDirectory.data(), static_cast<UINT>(windowsDirectory.size()));
+    if (length == 0 || length >= windowsDirectory.size()) {
+        return true;
+    }
+    std::wstring prefix(windowsDirectory.data(), length);
+    if (!prefix.empty() && prefix.back() != L'\\' && prefix.back() != L'/') {
+        prefix.push_back(L'\\');
+    }
+    if (imagePath.size() < prefix.size() ||
+        _wcsnicmp(imagePath.c_str(), prefix.c_str(), prefix.size()) != 0) {
+        return false;
+    }
+    return true;
+}
+
+enum class TerminateResult {
+    terminated,
+    unavailable,
+    mismatch,
+    protectedProcess,
+    failed,
+};
+
+TerminateResult TerminateTarget(DWORD pid, const std::string& requestedName) {
+    if (pid <= 4 || pid == GetCurrentProcessId()) {
+        return TerminateResult::protectedProcess;
+    }
+
+    std::wstring expectedName;
+    if (!ToWide(requestedName, expectedName)) {
+        return TerminateResult::mismatch;
+    }
+
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+                                 FALSE, pid);
+    if (process == nullptr) {
+        return GetLastError() == ERROR_ACCESS_DENIED ? TerminateResult::protectedProcess
+                                                     : TerminateResult::unavailable;
+    }
+
+    std::array<wchar_t, 32768> imagePath{};
+    DWORD imagePathLength = static_cast<DWORD>(imagePath.size());
+    if (!QueryFullProcessImageNameW(process, 0, imagePath.data(), &imagePathLength)) {
+        CloseHandle(process);
+        return TerminateResult::unavailable;
+    }
+    std::wstring fullPath(imagePath.data(), imagePathLength);
+    if (IsProtectedWindowsPath(fullPath)) {
+        CloseHandle(process);
+        return TerminateResult::protectedProcess;
+    }
+
+    const auto separator = fullPath.find_last_of(L"\\/");
+    const std::wstring actualName = separator == std::wstring::npos
+        ? fullPath
+        : fullPath.substr(separator + 1);
+    if (_wcsicmp(actualName.c_str(), expectedName.c_str()) != 0) {
+        CloseHandle(process);
+        return TerminateResult::mismatch;
+    }
+
+    const BOOL terminated = TerminateProcess(process, 1);
+    const DWORD error = terminated ? ERROR_SUCCESS : GetLastError();
+    if (terminated) {
+        WaitForSingleObject(process, 3000);
+    }
+    CloseHandle(process);
+    if (terminated) {
+        return TerminateResult::terminated;
+    }
+    return error == ERROR_ACCESS_DENIED ? TerminateResult::protectedProcess
+                                        : TerminateResult::failed;
+}
+
 void SendResponse(SOCKET client, unsigned int status, const char* reason) {
     const std::string response =
         "HTTP/1.1 " + std::to_string(status) + " " + reason +
@@ -470,9 +676,17 @@ void AlertServer::HandleClient(SOCKET client) {
             }
 
             const std::string firstLine = request.substr(0, request.find("\r\n"));
-            if (firstLine != "POST /alert HTTP/1.1" &&
-                firstLine != "POST /alert HTTP/1.0") {
+            const bool alertRequest = firstLine == "POST /alert HTTP/1.1" ||
+                                      firstLine == "POST /alert HTTP/1.0";
+            const bool terminateRequest = firstLine == "POST /terminate HTTP/1.1" ||
+                                          firstLine == "POST /terminate HTTP/1.0";
+            if (!alertRequest && !terminateRequest) {
                 SendResponse(client, 404, "Not Found");
+                return;
+            }
+            if (terminateRequest &&
+                !IsAuthorizedTermination(request.substr(0, headerEnd))) {
+                SendResponse(client, 403, "Forbidden");
                 return;
             }
             if (!ParseContentLength(request.substr(0, headerEnd), bodyLength) ||
@@ -494,6 +708,34 @@ void AlertServer::HandleClient(SOCKET client) {
     }
 
     const std::string body = request.substr(bodyStart, bodyLength);
+    const std::string firstLine = request.substr(0, request.find("\r\n"));
+    if (firstLine == "POST /terminate HTTP/1.1" ||
+        firstLine == "POST /terminate HTTP/1.0") {
+        DWORD pid = 0;
+        std::string appName;
+        if (!ExtractTerminateTarget(body, pid, appName)) {
+            SendResponse(client, 400, "Bad Request");
+            return;
+        }
+        switch (TerminateTarget(pid, appName)) {
+            case TerminateResult::terminated:
+                SendResponse(client, 200, "OK");
+                return;
+            case TerminateResult::unavailable:
+                SendResponse(client, 404, "Not Found");
+                return;
+            case TerminateResult::mismatch:
+                SendResponse(client, 409, "Conflict");
+                return;
+            case TerminateResult::protectedProcess:
+                SendResponse(client, 403, "Forbidden");
+                return;
+            case TerminateResult::failed:
+                SendResponse(client, 500, "Internal Server Error");
+                return;
+        }
+    }
+
     std::string message;
     std::string title;
     if (!ExtractAlertText(body, message, title)) {

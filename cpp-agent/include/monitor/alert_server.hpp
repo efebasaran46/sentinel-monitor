@@ -3,6 +3,7 @@
 #include <winsock2.h>
 
 #include <atomic>
+#include <string>
 #include <thread>
 
 namespace monitor {
@@ -19,7 +20,7 @@ public:
 
 private:
     void Serve();
-    static void HandleClient(SOCKET client);
+    void HandleClient(SOCKET client);
 
     std::atomic<bool> running_{false};
     SOCKET listener_{INVALID_SOCKET};

@@ -1,5 +1,7 @@
 #include "monitor/http_client.hpp"
 
+#include <algorithm>
+#include <array>
 #include <iomanip>
 #include <locale>
 #include <sstream>
@@ -57,7 +59,7 @@ HttpMetricsClient::HttpMetricsClient() {
     }
 
     WinHttpSetTimeouts(session_, 1500, 1500, 1500, 1500);
-    connection_ = WinHttpConnect(session_, L"localhost", 8080, 0);
+    connection_ = WinHttpConnect(session_, L"127.0.0.1", 8081, 0);
 }
 
 HttpMetricsClient::~HttpMetricsClient() {
@@ -73,13 +75,29 @@ bool HttpMetricsClient::IsReady() const {
     return connection_ != nullptr;
 }
 
-bool HttpMetricsClient::Post(const ProcessMetrics& metrics) {
+bool HttpMetricsClient::Post(const ProcessMetrics& metrics, DWORD* responseStatus,
+                             DWORD* winHttpError, std::string* responseBody) {
+    if (responseStatus != nullptr) {
+        *responseStatus = 0;
+    }
+    if (winHttpError != nullptr) {
+        *winHttpError = ERROR_SUCCESS;
+    }
+    if (responseBody != nullptr) {
+        responseBody->clear();
+    }
     if (connection_ == nullptr) {
+        if (winHttpError != nullptr) {
+            *winHttpError = ERROR_INVALID_HANDLE;
+        }
         return false;
     }
 
     const std::string body = SerializeMetrics(metrics);
     if (body.size() > MAXDWORD) {
+        if (winHttpError != nullptr) {
+            *winHttpError = ERROR_FILE_TOO_LARGE;
+        }
         return false;
     }
 
@@ -87,24 +105,66 @@ bool HttpMetricsClient::Post(const ProcessMetrics& metrics) {
                                            nullptr, WINHTTP_NO_REFERER,
                                            WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
     if (request == nullptr) {
+        if (winHttpError != nullptr) {
+            *winHttpError = GetLastError();
+        }
         return false;
     }
 
     constexpr wchar_t headers[] = L"Content-Type: application/json; charset=utf-8\r\n";
-    const BOOL sent = WinHttpSendRequest(
+    if (!WinHttpSendRequest(
         request, headers, static_cast<DWORD>(-1L),
         const_cast<char*>(body.data()), static_cast<DWORD>(body.size()),
-        static_cast<DWORD>(body.size()), 0);
-    const BOOL received = sent != FALSE && WinHttpReceiveResponse(request, nullptr) != FALSE;
+        static_cast<DWORD>(body.size()), 0)) {
+        if (winHttpError != nullptr) {
+            *winHttpError = GetLastError();
+        }
+        WinHttpCloseHandle(request);
+        return false;
+    }
+    if (!WinHttpReceiveResponse(request, nullptr)) {
+        if (winHttpError != nullptr) {
+            *winHttpError = GetLastError();
+        }
+        WinHttpCloseHandle(request);
+        return false;
+    }
 
     DWORD statusCode = 0;
     DWORD statusSize = sizeof(statusCode);
-    const bool gotStatus = received &&
-        WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                            WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize,
-                            WINHTTP_NO_HEADER_INDEX) != FALSE;
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                             WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize,
+                             WINHTTP_NO_HEADER_INDEX)) {
+        if (winHttpError != nullptr) {
+            *winHttpError = GetLastError();
+        }
+        WinHttpCloseHandle(request);
+        return false;
+    }
+    if (responseStatus != nullptr) {
+        *responseStatus = statusCode;
+    }
+
+    if (responseBody != nullptr && (statusCode < 200 || statusCode >= 300)) {
+        constexpr std::size_t kMaxResponseBody = 4096;
+        std::array<char, 1024> responseBuffer{};
+        while (responseBody->size() < kMaxResponseBody) {
+            DWORD available = 0;
+            if (!WinHttpQueryDataAvailable(request, &available) || available == 0) {
+                break;
+            }
+            const DWORD count = static_cast<DWORD>(std::min<std::size_t>(
+                available, std::min(responseBuffer.size(), kMaxResponseBody - responseBody->size())));
+            DWORD bytesRead = 0;
+            if (!WinHttpReadData(request, responseBuffer.data(), count, &bytesRead) ||
+                bytesRead == 0) {
+                break;
+            }
+            responseBody->append(responseBuffer.data(), bytesRead);
+        }
+    }
     WinHttpCloseHandle(request);
-    return gotStatus && statusCode >= 200 && statusCode < 300;
+    return statusCode >= 200 && statusCode < 300;
 }
 
 std::string SerializeMetrics(const ProcessMetrics& metrics) {
