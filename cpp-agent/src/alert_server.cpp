@@ -286,10 +286,12 @@ bool ParseContentLength(const std::string& headers, std::size_t& length) {
     lineStart += 2;
     while (lineStart < headers.size()) {
         const std::size_t lineEnd = headers.find("\r\n", lineStart);
-        if (lineEnd == std::string::npos || lineEnd == lineStart) {
+        const std::size_t effectiveLineEnd =
+            lineEnd == std::string::npos ? headers.size() : lineEnd;
+        if (effectiveLineEnd == lineStart) {
             break;
         }
-        const std::string line = headers.substr(lineStart, lineEnd - lineStart);
+        const std::string line = headers.substr(lineStart, effectiveLineEnd - lineStart);
         const std::size_t colon = line.find(':');
         if (colon != std::string::npos &&
             LowerAscii(line.substr(0, colon)) == "content-length") {
@@ -308,6 +310,9 @@ bool ParseContentLength(const std::string& headers, std::size_t& length) {
             length = parsed;
             return true;
         }
+        if (lineEnd == std::string::npos) {
+            break;
+        }
         lineStart = lineEnd + 2;
     }
     return false;
@@ -321,10 +326,12 @@ bool ReadHeader(const std::string& headers, const std::string& name, std::string
     lineStart += 2;
     while (lineStart < headers.size()) {
         const std::size_t lineEnd = headers.find("\r\n", lineStart);
-        if (lineEnd == std::string::npos || lineEnd == lineStart) {
+        const std::size_t effectiveLineEnd =
+            lineEnd == std::string::npos ? headers.size() : lineEnd;
+        if (effectiveLineEnd == lineStart) {
             break;
         }
-        const std::string line = headers.substr(lineStart, lineEnd - lineStart);
+        const std::string line = headers.substr(lineStart, effectiveLineEnd - lineStart);
         const std::size_t colon = line.find(':');
         if (colon != std::string::npos && LowerAscii(line.substr(0, colon)) == LowerAscii(name)) {
             const auto first = line.find_first_not_of(" \t", colon + 1);
@@ -334,6 +341,9 @@ bool ReadHeader(const std::string& headers, const std::string& name, std::string
             const auto last = line.find_last_not_of(" \t");
             value = line.substr(first, last - first + 1);
             return true;
+        }
+        if (lineEnd == std::string::npos) {
+            break;
         }
         lineStart = lineEnd + 2;
     }
@@ -454,6 +464,33 @@ bool IsProtectedWindowsPath(const std::wstring& imagePath) {
     }
     return true;
 }
+// Anonymous namespace içine bu yardımcı fonksiyonu ekleyin:
+bool EnableDebugPrivilege() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token)) {
+        return false;
+    }
+
+    LUID luid{};
+    // SE_DEBUG_NAME yerine doğrudan L"SeDebugPrivilege" yazın:
+    if (!LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &luid)) {
+        CloseHandle(token);
+        return false;
+    }
+
+    TOKEN_PRIVILEGES privileges{};
+    privileges.PrivilegeCount = 1;
+    privileges.Privileges[0].Luid = luid;
+    privileges.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+
+    const BOOL adjusted = AdjustTokenPrivileges(token, FALSE, &privileges, sizeof(privileges), nullptr, nullptr);
+    const DWORD error = GetLastError();
+    CloseHandle(token);
+
+    return adjusted != FALSE && error == ERROR_SUCCESS;
+}
+
+
 
 enum class TerminateResult {
     terminated,
@@ -467,6 +504,7 @@ TerminateResult TerminateTarget(DWORD pid, const std::string& requestedName) {
     if (pid <= 4 || pid == GetCurrentProcessId()) {
         return TerminateResult::protectedProcess;
     }
+    EnableDebugPrivilege();
 
     std::wstring expectedName;
     if (!ToWide(requestedName, expectedName)) {
@@ -727,12 +765,13 @@ void AlertServer::HandleClient(SOCKET client) {
             case TerminateResult::mismatch:
                 SendResponse(client, 409, "Conflict");
                 return;
-            case TerminateResult::protectedProcess:
-                SendResponse(client, 403, "Forbidden");
-                return;
             case TerminateResult::failed:
                 SendResponse(client, 500, "Internal Server Error");
                 return;
+            case TerminateResult::protectedProcess:
+    std::cerr << "PID " << pid << " korumali (" << GetLastError() << ")\n";
+    SendResponse(client, 403, "Forbidden");
+    return;
         }
     }
 
