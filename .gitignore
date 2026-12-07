@@ -1,0 +1,36 @@
+# Go build and test outputs
+/go-service/monitor
+/go-service/monitor.exe
+/go-service/coverage.out
+*.test
+
+# Local runtime database and WAL sidecars
+*.db
+*.db-shm
+*.db-wal
+
+# CMake/Ninja build outputs
+/cpp-agent/build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+*.obj
+*.o
+*.a
+*.dll
+*.exe
+
+# Local credentials, certificates, and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Operating system files
+Thumbs.db
+.DS_Store

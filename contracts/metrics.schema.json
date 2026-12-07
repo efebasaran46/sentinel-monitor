@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/supheli-aktivite/metrics.schema.json",
+  "title": "ProcessMetrics",
+  "description": "C++ ajani ile Go servisi arasindaki anlik surec metrikleri.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "timestamp",
+    "pid",
+    "app_name",
+    "cpu_percent",
+    "ram_mb",
+    "system_cpu_percent",
+    "system_ram_mb",
+    "remote_ips",
+    "remote_endpoints",
+    "bytes_sent",
+    "bytes_recv"
+  ],
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "app_name": {
+      "type": "string"
+    },
+    "cpu_percent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "ram_mb": {
+      "type": "number",
+      "minimum": 0
+    },
+    "system_cpu_percent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "system_ram_mb": {
+      "type": "number",
+      "minimum": 0
+    },
+    "remote_ips": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "remote_endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ip", "port"],
+        "properties": {
+          "ip": {
+            "type": "string",
+            "format": "ip-address"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        }
+      }
+    },
+    "bytes_sent": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "bytes_recv": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}
