@@ -1,114 +1,89 @@
-# Supheli Aktivite Araci
+# Sentinel Monitor
+[Turkish Documentation](README.tr.md)
+A hybrid system that monitors application-level CPU, RAM, and network activity on a Windows computer, records alerts, and displays live data in a browser.
 
-Windows bilgisayardaki uygulama bazli CPU, RAM ve ag etkinligini izleyen,
-uyarilari kaydeden ve canli verileri tarayicida gosteren hibrit bir sistemdir.
-Go servisi ve C++ ajani ayri calisir; aralarindaki JSON formati
-`contracts/metrics.schema.json` ile tanimlanir. Sozlesmede `remote_ips` yaninda
-yasakli hedef denetimi icin `remote_endpoints` IP/port listesi de bulunur.
+The Go service and C++ agent run separately; the JSON format exchanged between them is defined by `contracts/metrics.schema.json`. In addition to `remote_ips`, the contract also includes a list of IP/port pairs named `remote_endpoints` for blocked-destination checks.
 
-## Gereksinimler
+## Requirements
 
-- Windows 10/11 ve Windows SDK
+- Windows 10/11 and Windows SDK
 - CMake 3.20+
 - Go 1.22+
-- C++ ajanini derlemek icin Visual Studio C++ Build Tools veya MinGW-w64
+- Visual Studio C++ Build Tools or MinGW-w64 to compile the C++ agent
 
-## Calistirma
+## Running the Application
 
-### 1. Go servisini baslatin
+### 1. Start the Go service
 
-PowerShell penceresinde:
+In a PowerShell window:
 
 ```powershell
-Set-Location .\go-service
+Set-Location .\\go-service
 $env:MONITOR_USERNAME = "admin"
-$env:MONITOR_PASSWORD = "BURAYA-EN-AZ-12-KARAKTERLI-GUCLU-BIR-PAROLA"
+$env:MONITOR_PASSWORD = "A-STRONG-PASSWORD-OF-AT-LEAST-12-CHARACTERS"
 go test ./...
 go build ./cmd/monitor
-.\monitor.exe
+.\\monitor.exe
 ```
 
-Servis varsayilan olarak `0.0.0.0:8080` adresinde dinler ve SQLite veritabanini
-calisma dizinindeki `monitor.db` dosyasinda tutar. Tarayicidan
-`http://localhost:8080` adresini acip belirlediginiz kullanici adi ve parola
-ile giris yapin. Servisin calistigi bilgisayarin LAN IP adresini kullanan diger
-cihazlar da `http://<bilgisayar-IP-adresi>:8080` adresinden erisebilir.
+By default, the service listens on `0.0.0.0:8080` and stores its SQLite database in `monitor.db` in the working directory. Open `http://localhost:8080` in your browser and sign in with the username and password you configured. Other devices can also connect using the LAN IP address of the computer running the service: `http://<computer-IP-address>:8080`.
 
-LAN uzerinden HTTP kullanimi sifre ve oturum cookie'sini sifrelemez. Guvenilmeyen
-aglarda HTTPS icin `MONITOR_TLS_CERT` ve `MONITOR_TLS_KEY` ortam degiskenlerini
-sertifika dosyalarina ayarlayin; guvenlik duvari erisimini de yalnizca gerekli
-ozel ag profiliyle sinirlayin.
+Using HTTP over a LAN does not encrypt the password or session cookie. On untrusted networks, configure the `MONITOR_TLS_CERT` and `MONITOR_TLS_KEY` environment variables with the paths to your certificate files to enable HTTPS. Also restrict firewall access to the required private network profile only.
 
-### 2. C++ ajanini derleyip yonetici olarak calistirin
+### 2. Build and run the C++ agent as an administrator
 
-Ikinci PowerShell penceresinde, proje kok dizininden:
+In a second PowerShell window, from the project root directory:
 
 ```powershell
 cmake -S .\cpp-agent -B .\cpp-agent\build
 cmake --build .\cpp-agent\build --config Release
-$agent = Get-ChildItem .\cpp-agent\build -Filter cpp-agent.exe -Recurse |
+$agent = Get-ChildItem .\cpp-agent\\build -Filter cpp-agent.exe -Recurse |
     Select-Object -First 1
-if (-not $agent) { throw "cpp-agent.exe bulunamadi" }
+if (-not $agent) { throw "cpp-agent.exe was not found" }
 Start-Process -FilePath $agent.FullName -Verb RunAs
 ```
 
-UAC yonetici onayini verin. Ajan her saniye metrikleri yerel Go servisine
-gonderir; Go tarafindaki esik kurallari uyarilari ajanin
-`127.0.0.1:9090/alert` ucuna iletir. Ajanin bu adres ve servis portlari
-varsayilanlari `cpp-agent` konfigurasyonundadir.
+Approve the UAC administrator prompt. The agent sends metrics to the local Go service every second. Alert rules on the Go side forward alerts to the agent's `127.0.0.1:9090/alert` endpoint. The default values for this address and the service ports are configured in `cpp-agent`.
 
-### 3. Telefon veya baska bir LAN cihazindan erisim
+### 3. Connect from a phone or another LAN device
 
-Bilgisayarin ozel ag IP adresini bulun (`ipconfig`) ve tarayicida
-`http://<bilgisayar-IP-adresi>:8080` adresine gidin. Windows Guvenlik Duvari
-gelen TCP 8080 erisimini engelliyorsa, yalnizca guvenilir ozel ag icin yonetici
-PowerShell'de izin ekleyebilirsiniz:
+Find your computer's private network IP address (`ipconfig`) and open `http://<computer-IP-address>:8080` in a browser. If Windows Firewall blocks incoming TCP connections on port 8080, you can add an allow rule in an elevated PowerShell window, restricted to trusted private networks:
 
 ```powershell
-New-NetFirewallRule -DisplayName "Supheli Aktivite Araci" `
+New-NetFirewallRule -DisplayName "Suspicious Activity Monitor" `
     -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 -Profile Private
 ```
 
-## Servisler ve ozellikler
+## Services and Features
 
-- **C++ ajan (`cpp-agent`)**: yonetici yetkisi kontrolu; surec CPU/RAM ve aktif
-  uzak IP/port toplama; Kernel-Network ETW ile PID bazinda ag byte sayimi; WinHTTP
-  ile Go servisine metrik gonderimi; yerel HTTP uzerinden masaustu uyarilari.
-- **Go servisi (`go-service`)**: metrik sozlesmesi dogrulama; canli WebSocket
-  dagitimi; esik/anomali kurallari; dakikalik SQLite ozetleri ve anlik alarm
-  kayitlari; oturum acma ve gecmis sorgulama API'si.
-- **Gomulu web paneli**: HTML, CSS ve JavaScript Go binary'sine `go:embed` ile
-  gomuludur; Node.js veya harici web sunucusu gerekmez. Canli CPU/RAM/ag
-  gorunumu, surec arama-siralama, gecmis kullanim ve alarm panelleri sunar.
+- **C++ agent (`cpp-agent`)**: Checks for administrator privileges; collects per-process CPU/RAM usage and active remote IP/port information; counts network bytes by PID using Kernel-Network ETW; sends metrics to the Go service using WinHTTP; and displays desktop alerts through a local HTTP endpoint.
+- **Go service (`go-service`)**: Validates the metrics contract; distributes live updates over WebSocket; applies threshold and anomaly rules; stores per-minute SQLite summaries and real-time alert records; and provides login and history-query APIs.
+- **Embedded web dashboard**: HTML, CSS, and JavaScript are embedded in the Go binary using `go:embed`; Node.js or an external web server is not required. The dashboard provides live CPU/RAM/network views, process search and sorting, historical usage, and alert panels.
 
-Web paneli ile API ayni Go sunucusunda sunulur. `POST /api/metrics` yalnizca
-loopback baglantilarini kabul eder; `/api/history` ve `/ws` kimlik
-dogrulamasi gerektirir. Ozetler her dakika SQLite'a yazilir, canli metrikler
-diske kaydedilmez.
+The web dashboard and API are served by the same Go server. `POST /api/metrics` accepts connections only from loopback addresses; `/api/history` and `/ws` require authentication. Summaries are written to SQLite every minute, while live metrics are not saved to disk.
 
-## Yapilandirma
+## Configuration
 
-Go servisi ortam degiskenleri:
+Go service environment variables:
 
-| Degisken | Varsayilan | Amaci |
+| Variable | Default | Purpose |
 |---|---|---|
-| `MONITOR_ADDR` | `0.0.0.0:8080` | HTTP/HTTPS dinleme adresi |
-| `MONITOR_DB_PATH` | `monitor.db` | SQLite dosyasi |
-| `MONITOR_USERNAME` | Zorunlu | Giris kullanici adi |
-| `MONITOR_PASSWORD` | Zorunlu | En az 12 karakterli parola |
-| `MONITOR_TLS_CERT` / `MONITOR_TLS_KEY` | Bos | Birlikte ayarlanirsa HTTPS sertifika/key dosyalari |
-| `MONITOR_CPU_THRESHOLD` | `85` | CPU alarm esigi (%) |
-| `MONITOR_UPLOAD_THRESHOLD_BYTES` | `5242880` | Saniyelik yukleme alarm esigi (5 MiB) |
-| `MONITOR_ALERT_COOLDOWN` | `60s` | Ayni uygulama alarm bekleme suresi |
-| `MONITOR_BLOCKED_IPS` | Bos | Virgulle ayrilmis yasakli IPv4/IPv6 adresleri |
-| `MONITOR_BLOCKED_PORTS` | Bos | Virgulle ayrilmis yasakli portlar (1-65535) |
+| `MONITOR_ADDR` | `0.0.0.0:8080` | HTTP/HTTPS listen address |
+| `MONITOR_DB_PATH` | `monitor.db` | SQLite database file |
+| `MONITOR_USERNAME` | Required | Login username |
+| `MONITOR_PASSWORD` | Required | Password of at least 12 characters |
+| `MONITOR_TLS_CERT` / `MONITOR_TLS_KEY` | Empty | HTTPS certificate/key files; must be set together |
+| `MONITOR_CPU_THRESHOLD` | `85` | CPU alert threshold (%) |
+| `MONITOR_UPLOAD_THRESHOLD_BYTES` | `5242880` | Per-second upload alert threshold (5 MiB) |
+| `MONITOR_ALERT_COOLDOWN` | `60s` | Alert cooldown period for the same application |
+| `MONITOR_BLOCKED_IPS` | Empty | Comma-separated blocked IPv4/IPv6 addresses |
+| `MONITOR_BLOCKED_PORTS` | Empty | Comma-separated blocked ports (1-65535) |
 
-Tum servis API uc noktalari ve ek ayarlar icin [`go-service/README.md`](go-service/README.md)
-dosyasina bakin.
+See [`go-service/README.md`](go-service/README.md) for all service API endpoints and additional settings.
 
-## Gelistirme kontrolleri
+## Development Checks
 
-Go testleri ve derleme:
+Go tests and build:
 
 ```powershell
 Set-Location .\go-service
@@ -116,9 +91,14 @@ go test ./...
 go build ./cmd/monitor
 ```
 
-C++ derlemesi:
+C++ build:
 
 ```powershell
-cmake -S .\cpp-agent -B .\cpp-agent\build
+cmake -S .\cpp-agent -B .\cpp-agent\\build
 cmake --build .\cpp-agent\build --config Release
 ```
+## Known Limitations & Measurement Variance
+
+- **Sampling Window Variance:** Real-time CPU and RAM readings may show minor variance compared to Windows Task Manager due to 1-second sampling interval alignment and OS-level access restrictions on protected system processes.
+- **Short-Lived Processes:** Processes that spawn and terminate within a single 1-second polling window—or trailing ETW network packets from recently closed applications—may appear slightly delayed or be omitted from the current snapshot.
+- **Privilege Requirement:** Per-process network byte tracking relies on an active Windows Kernel ETW (`NT Kernel Logger`) session and therefore requires Administrator privileges.
