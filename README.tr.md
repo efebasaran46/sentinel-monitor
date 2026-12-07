@@ -1,5 +1,16 @@
 # Sentinel Monitor
 [English Documentation](README.md)
+## Screenshots
+
+### Live System & Network Dashboard
+![Live Dashboard](docs/dashboard.png)
+
+### Security Alerts & Rule Triggers
+![Security Alerts](docs/alerts.png)
+
+### Historical Usage (SQLite)
+![Historical Usage](docs/history.png)
+
 Windows bilgisayardaki uygulama bazli CPU, RAM ve ag etkinligini izleyen,
 uyarilari kaydeden ve canli verileri tarayicida gosteren hibrit bir sistemdir.
 Go servisi ve C++ ajani ayri calisir; aralarindaki JSON formati
@@ -27,7 +38,9 @@ $bytes = New-Object byte[] 32
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
 $token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+# Tokeni Windows kullanici ortamina kalici olarak kaydet.
 [Environment]::SetEnvironmentVariable("SENTINEL_AGENT_TOKEN", $token, "User")
+# Bu PowerShell oturumunda da ayni degeri hemen kullan.
 $env:SENTINEL_AGENT_TOKEN = $token
 go test ./...
 go build ./cmd/monitor
@@ -55,20 +68,44 @@ cmake --build .\cpp-agent\build --config Release
 ```
 
 Betik kullanici ortamindaki `SENTINEL_AGENT_TOKEN` degerini Go servisine ve
-yukseltilmis ajana aktarir; UAC yonetici onayini verin. Betigi calistirmadan once
-eski Go servisini ve C++ ajanini kapatin. Ajan her saniye metrikleri yerel Go servisine
-gonderir; Go tarafindaki esik kurallari uyarilari ajanin
-`127.0.0.1:9090/alert` ucuna iletir. Ajanin bu adres ve servis portlari
-varsayilanlari `cpp-agent` konfigurasyonundadir. Ayni 64 karakterlik hex
+yukseltilmis ajana aktarir; UAC yonetici onayini verin. `starter.ps1` proje kok
+dizininden calistirilmalidir. Onceki Go servisi veya ajan aciksa betik hata
+verir; eski surecleri kapatip yeniden deneyin. Ajan her saniye metrikleri yerel
+Go servisine gonderir; Go tarafindaki esik kurallari uyarilari ajanin
+`127.0.0.1:9090/alert` ucuna iletir. Ayni 64 karakterlik hex
 `SENTINEL_AGENT_TOKEN` iki serviste de ayarlandiginda, giris yapmis kullanici
-panelden gorunen bir sureci kapatabilir. Ajan PID ve uygulama adini yeniden
-dogrular; kendi surecini ve Windows dizinindeki surecleri kapatmayi reddeder.
+canli surec tablosundaki **Uygulamayi kapat** dugmesini kullanabilir. Dugme,
+uygulama adinin altinda listelenen guncel sureclerin tumunu kapatmak icin onay
+ister; onaydan sonra her PID Go API uzerinden ajana gonderilir. Bu nedenle bu
+islem yalnizca listede gorunen surecleri hedefler. Ajan PID ve uygulama adini
+yeniden dogrular; kendi surecini ve Windows dizinindeki surecleri kapatmayi
+reddeder. Acik calismalar kaybolabileceginden onay vermeden once uygulamalari
+kontrol edin.
 Gercek kurulumda guclu rastgele bir ortak anahtar kullanin.
 Paneldeki kapatma istegi once Go servisine, oradan C++ ajanina gider; dogrudan
 `9090/terminate` icin kullanilan anahtar Go servisindeki anahtari dogrulamaz.
 Iki sureci de ayni `SENTINEL_AGENT_TOKEN` ile baslatin ve anahtari degistirince
 ikisini de yeniden baslatin. Ajan `401` donerse anahtarlar eslesmiyordur; `403`
 korumali bir surecin kapatilmasinin reddedildigini belirtir.
+
+**Token uyusmazligi giderme:** Windows kullanici ortami (`User`) ile acik
+PowerShell'in surec ortami (`Process`) farkli degerler tasiyabilir. Degerleri
+gostermeden karsilastirin:
+
+```powershell
+$userToken = [Environment]::GetEnvironmentVariable("SENTINEL_AGENT_TOKEN", "User")
+[pscustomobject]@{
+    UserTokenValid = $userToken -match '^[0-9a-fA-F]{64}$'
+    ProcessMatchesUser = $env:SENTINEL_AGENT_TOKEN -ceq $userToken
+}
+```
+
+`starter.ps1` kullanici ortamini kaynak alir. Degiskeni Windows ayarlarindan
+degistirdiyseniz acik eski pencereleri/prosesleri kapatin; Go servisini ve ajani
+yeniden `.\starter.ps1` ile baslatin. Calisan servis token degisikliklerini
+kendiliginden almaz. Ajan `401` veriyorsa Go ve ajan tokenlari farklidir; `403`
+ajanin korumali bir sureci reddettigini gosterir. Token degerini loglara veya
+ekran goruntulerine koymayin.
 
 ### 3. Telefon veya baska bir LAN cihazindan erisim
 
@@ -100,6 +137,12 @@ Web paneli ve API HTTP uzerinden sunulur. Ayrik metrik alicisi yalnizca
 loopback'te dinler; `/api/history`, `/api/capabilities`, surec kontrolu ve `/ws` kimlik
 dogrulamasi gerektirir. Ozetler her dakika SQLite'a yazilir, canli metrikler
 diske kaydedilmez.
+
+Canli surec tablosundaki **Uygulamayi kapat** dugmesi, secilen uygulama adiyla
+gosterilen sureclerin tamamini kullanici onayindan sonra kapatma istegi gonderir.
+Tek bir PID icin API kullaniminda `POST /api/processes/terminate` ucuna
+`{"pid":1234,"app_name":"example.exe"}` gonderilir; giris oturumu, surecin
+canli listede bulunmasi ve iki serviste ayni `SENTINEL_AGENT_TOKEN` gerekir.
 
 ## Yapilandirma
 
@@ -142,3 +185,5 @@ cmake --build .\cpp-agent\build --config Release
 - **Örnekleme Zamanı Farkı:** Anlık CPU ve RAM değerleri, 1 saniyelik örnekleme penceresi hizalaması ve korumalı sistem süreçlerindeki işletim sistemi erişim kısıtlamaları nedeniyle Windows Görev Yöneticisi ile küçük sapmalar (hata payı) gösterebilir.
 - **Kısa Ömürlü Süreçler:** 1 saniyeden kısa sürede açılıp kapanan süreçler veya yeni kapatılan uygulamaların son ETW ağ paketleri bir sonraki ölçüm turuna gecikmeli yansıyabilir.
 - **Yönetici Yetkisi:** Uygulama bazlı ağ veri miktarı ölçümü Windows Çekirdek ETW (`NT Kernel Logger`) oturumu kullandığından C++ ajanının Yönetici (Administrator) yetkisiyle çalıştırılması gerekir.
+#Çalıştırma Komutu
+Çalıştırmak için **starter.ps1** dosyasını kulllanabilirsiniz.

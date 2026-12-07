@@ -45,9 +45,12 @@ port 8080 to the public internet.**
 - `GET /ws` requires a session cookie and streams live metric objects.
 - `GET /api/capabilities` reports protected process-control capabilities.
 - `POST /api/processes/terminate` requires a session and a current PID/app-name
-  pair from the live process list. The agent rechecks the executable identity,
-  refuses its own process and Windows-directory processes, and requires the
-  shared agent token before terminating.
+  pair from the live process list, for example
+  `{"pid":1234,"app_name":"example.exe"}`. The live dashboard's **Close
+  application** button asks for confirmation and sends one request per
+  currently listed PID grouped under that app name. The agent rechecks each
+  executable identity, refuses its own process and Windows-directory
+  processes, and requires the shared agent token before terminating.
 - `GET /api/history` requires a session cookie and returns `summaries` and
   `alerts`. Optional filters: `pid`, `app_name`, RFC3339 `from`/`to`, and
   `limit` (1-1000).
@@ -86,3 +89,20 @@ forwarded by Go, so a successful direct request to the agent does not confirm
 that Go has the same token. A token mismatch is reported as HTTP 502 by the Go
 API and HTTP 401 by the agent; HTTP 403 from the agent means it refused a
 protected process.
+
+The launcher reads the token from the Windows user-level environment and
+passes it to both services. The token in an already-open PowerShell process can
+differ from that user-level value. Check whether they match without revealing
+the secret:
+
+```powershell
+$userToken = [Environment]::GetEnvironmentVariable("SENTINEL_AGENT_TOKEN", "User")
+[pscustomobject]@{
+    UserTokenValid = $userToken -match '^[0-9a-fA-F]{64}$'
+    ProcessMatchesUser = $env:SENTINEL_AGENT_TOKEN -ceq $userToken
+}
+```
+
+After changing the token, close old service/agent processes and start them again
+with `.\starter.ps1` from the repository root. Running processes do not receive
+environment-variable changes.

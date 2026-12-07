@@ -1,5 +1,17 @@
 # Sentinel Monitor
 [Turkish Documentation](README.tr.md)
+
+## Screenshots
+
+### Live System & Network Dashboard
+![Live Dashboard](docs/dashboard.png)
+
+### Security Alerts & Rule Triggers
+![Security Alerts](docs/alerts.png)
+
+### Historical Usage (SQLite)
+![Historical Usage](docs/history.png)
+
 A hybrid system that monitors application-level CPU, RAM, and network activity on a Windows computer, records alerts, and displays live data in a browser.
 
 The Go service and C++ agent run separately; the JSON format exchanged between them is defined by `contracts/metrics.schema.json`. In addition to `remote_ips`, the contract also includes a list of IP/port pairs named `remote_endpoints` for blocked-destination checks.
@@ -45,7 +57,20 @@ cmake --build .\cpp-agent\build --config Release
 .\starter.ps1
 ```
 
-The launcher loads the user-level `SENTINEL_AGENT_TOKEN` into its process environment before starting the Go service and elevated agent; approve the UAC prompt. Close any old Go service and agent before running it. The agent sends metrics to the local Go service every second. Alert rules forward alerts to `127.0.0.1:9090/alert`. When the same 64-character hexadecimal `SENTINEL_AGENT_TOKEN` is configured in both services, authenticated dashboard users can request termination of a displayed process. The agent rechecks the PID and executable name and refuses to terminate itself or Windows-directory processes. Generate a random shared token rather than using the documentation placeholder.
+The launcher loads the user-level `SENTINEL_AGENT_TOKEN` into its process environment before starting the Go service and elevated agent; approve the UAC prompt. Close any old Go service and agent before running it. The agent sends metrics to the local Go service every second. Alert rules forward alerts to `127.0.0.1:9090/alert`. When the same 64-character hexadecimal `SENTINEL_AGENT_TOKEN` is configured in both services, authenticated dashboard users can use the **Close application** button in the live-process table. It asks for confirmation, then requests termination of all currently listed processes grouped under that application name. The agent rechecks each PID and executable name and refuses to terminate itself or Windows-directory processes. Review the confirmation carefully because unsaved work may be lost. Generate a random shared token rather than using the documentation placeholder.
+
+**Troubleshooting a token mismatch:** The Windows user-level (`User`) token and an already-open PowerShell process-level (`Process`) token can differ. Compare them without printing either value:
+
+```powershell
+$userToken = [Environment]::GetEnvironmentVariable("SENTINEL_AGENT_TOKEN", "User")
+[pscustomobject]@{
+    UserTokenValid = $userToken -match '^[0-9a-fA-F]{64}$'
+    ProcessMatchesUser = $env:SENTINEL_AGENT_TOKEN -ceq $userToken
+}
+```
+
+`starter.ps1` uses the user-level value. After changing the token in Windows settings, close old service/agent processes and launch both again with `.\starter.ps1`; running processes do not receive environment changes. Agent HTTP 401 means the Go service and agent tokens differ; HTTP 403 means the agent refused a protected process. Do not print or share the token in logs or screenshots.
+
 Dashboard termination requests pass through the Go service before reaching the C++ agent, so a successful direct request to `127.0.0.1:9090/terminate` does not verify the Go service's token. Start both processes with the same `SENTINEL_AGENT_TOKEN` and restart both after changing it. The agent returns 401 when the tokens do not match and 403 when it refuses to terminate a protected process.
 
 ### 3. Connect from a phone or another LAN device
@@ -64,6 +89,13 @@ New-NetFirewallRule -DisplayName "Suspicious Activity Monitor" `
 - **Embedded web dashboard**: HTML, CSS, and JavaScript are embedded in the Go binary using `go:embed`; Node.js or an external web server is not required. The dashboard provides live CPU/RAM/network views, process search and sorting, historical usage, and alert panels.
 
 The dashboard and APIs are served over HTTP. The separate metrics listener is bound only to loopback. `/api/history`, `/api/capabilities`, process-control APIs, and `/ws` require authentication. Summaries are written to SQLite every minute, while live metrics are not saved to disk.
+
+The live-process table's **Close application** button requests termination of
+all currently listed PIDs grouped under the selected application name, after
+user confirmation. The API also supports one current PID at a time through
+`POST /api/processes/terminate` with `{"pid":1234,"app_name":"example.exe"}`.
+It requires an authenticated session and the same configured agent token in
+both services.
 
 ## Configuration
 
@@ -105,3 +137,5 @@ cmake --build .\cpp-agent\build --config Release
 - **Sampling Window Variance:** Real-time CPU and RAM readings may show minor variance compared to Windows Task Manager due to 1-second sampling interval alignment and OS-level access restrictions on protected system processes.
 - **Short-Lived Processes:** Processes that spawn and terminate within a single 1-second polling window—or trailing ETW network packets from recently closed applications—may appear slightly delayed or be omitted from the current snapshot.
 - **Privilege Requirement:** Per-process network byte tracking relies on an active Windows Kernel ETW (`NT Kernel Logger`) session and therefore requires Administrator privileges.
+#Running Code
+Use to **starter.ps1** for running
