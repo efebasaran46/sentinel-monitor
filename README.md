@@ -22,34 +22,31 @@ Set-Location .\go-service
 $env:MONITOR_USERNAME = "admin"
 $env:MONITOR_PASSWORD = "A-STRONG-PASSWORD-OF-AT-LEAST-12-CHARACTERS"
 $bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
 $token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+[Environment]::SetEnvironmentVariable("SENTINEL_AGENT_TOKEN", $token, "User")
 $env:SENTINEL_AGENT_TOKEN = $token
-Write-Output "Copy this token into the elevated agent PowerShell window: $token"
 go test ./...
 go build ./cmd/monitor
-.\monitor.exe
 ```
 
 By default, the service listens over plain HTTP on `0.0.0.0:8080` and stores its SQLite database in `monitor.db` in the working directory. Open `http://localhost:8080` locally or `http://<computer-IP-address>:8080` from another device. The C++ agent sends metrics over HTTP to a separate listener bound only to `127.0.0.1:8081`.
 
 **Security warning:** HTTP does not encrypt login credentials, session cookies, or monitoring data. Use this service only on a trusted private network, restrict port 8080 with Windows Firewall, and never expose it to the public internet or forward the port from a router.
 
-### 2. Build and run the C++ agent as an administrator
+### 2. Build the C++ agent and start both services
 
-In a second PowerShell window, from the project root directory:
+From the project root in the same PowerShell window:
 
 ```powershell
 cmake -S .\cpp-agent -B .\cpp-agent\build
 cmake --build .\cpp-agent\build --config Release
-$env:SENTINEL_AGENT_TOKEN = "PASTE-THE-TOKEN-PRINTED-BY-THE-GO-SERVICE-WINDOW"
-$agent = Get-ChildItem .\cpp-agent\build -Filter cpp-agent.exe -Recurse |
-    Select-Object -First 1
-if (-not $agent) { throw "cpp-agent.exe was not found" }
-Start-Process -FilePath $agent.FullName -Verb RunAs
+.\starter.ps1
 ```
 
-Approve the UAC administrator prompt. The agent sends metrics to the local Go service every second. Alert rules forward alerts to `127.0.0.1:9090/alert`. When the same 64-character hexadecimal `SENTINEL_AGENT_TOKEN` is configured in both services, authenticated dashboard users can request termination of a displayed process. The agent rechecks the PID and executable name and refuses to terminate itself or Windows-directory processes. Generate a random shared token rather than using the documentation placeholder.
+The launcher loads the user-level `SENTINEL_AGENT_TOKEN` into its process environment before starting the Go service and elevated agent; approve the UAC prompt. Close any old Go service and agent before running it. The agent sends metrics to the local Go service every second. Alert rules forward alerts to `127.0.0.1:9090/alert`. When the same 64-character hexadecimal `SENTINEL_AGENT_TOKEN` is configured in both services, authenticated dashboard users can request termination of a displayed process. The agent rechecks the PID and executable name and refuses to terminate itself or Windows-directory processes. Generate a random shared token rather than using the documentation placeholder.
+Dashboard termination requests pass through the Go service before reaching the C++ agent, so a successful direct request to `127.0.0.1:9090/terminate` does not verify the Go service's token. Start both processes with the same `SENTINEL_AGENT_TOKEN` and restart both after changing it. The agent returns 401 when the tokens do not match and 403 when it refuses to terminate a protected process.
 
 ### 3. Connect from a phone or another LAN device
 
@@ -100,7 +97,7 @@ go build ./cmd/monitor
 C++ build:
 
 ```powershell
-cmake -S .\cpp-agent -B .\cpp-agent\\build
+cmake -S .\cpp-agent -B .\cpp-agent\build
 cmake --build .\cpp-agent\build --config Release
 ```
 ## Known Limitations & Measurement Variance

@@ -7,16 +7,20 @@ dashboard is embedded in the binary with `go:embed`.
 ```powershell
 $env:MONITOR_USERNAME = "admin"
 $env:MONITOR_PASSWORD = "replace-with-a-long-random-password"
-# Generate a random shared token; copy the printed value to the elevated agent shell.
+# Generate a random shared token and save it for the launcher and elevated agent.
 $bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
 $token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+[Environment]::SetEnvironmentVariable("SENTINEL_AGENT_TOKEN", $token, "User")
 $env:SENTINEL_AGENT_TOKEN = $token
-Write-Output "Copy this token into the elevated agent PowerShell window: $token"
 go test ./...
 go build ./cmd/monitor
-.\monitor.exe
 ```
+
+From the repository root, build the C++ agent and run `.\starter.ps1` to launch
+both services. The launcher reloads the token from the Windows user environment;
+close any previously running service and agent first.
 
 `MONITOR_USERNAME` and `MONITOR_PASSWORD` are required; the password must be at
 least 12 characters. The service listens on `0.0.0.0:8080` by default so other
@@ -75,3 +79,10 @@ Repeated alerts for one application are suppressed for 60 seconds.
 - `MONITOR_ALERT_COOLDOWN` (default `60s`)
 - `MONITOR_BLOCKED_IPS` (optional comma-separated exact IPv4/IPv6 addresses)
 - `MONITOR_BLOCKED_PORTS` (optional comma-separated ports from 1 to 65535)
+
+The Go service and C++ agent must both be started with the same
+`SENTINEL_AGENT_TOKEN`; restart both after changing it. Dashboard requests are
+forwarded by Go, so a successful direct request to the agent does not confirm
+that Go has the same token. A token mismatch is reported as HTTP 502 by the Go
+API and HTTP 401 by the agent; HTTP 403 from the agent means it refused a
+protected process.

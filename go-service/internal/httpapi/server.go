@@ -437,18 +437,39 @@ func (s *Server) terminateProcess(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 	switch response.StatusCode {
 	case http.StatusOK:
+		s.removeLatestProcess(target.PID, current.updatedAt)
 		writeJSON(w, http.StatusOK, map[string]string{"status": "terminated"})
 	case http.StatusNotFound:
+		s.removeLatestProcess(target.PID, current.updatedAt)
 		writeError(w, http.StatusNotFound, "process has already exited")
 	case http.StatusConflict:
+		s.removeLatestProcess(target.PID, current.updatedAt)
 		writeError(w, http.StatusConflict, "process identity changed; refresh the live list")
+	case http.StatusUnauthorized:
+		s.logger.Printf("local agent rejected termination for PID %d: SENTINEL_AGENT_TOKEN does not match", target.PID)
+		writeError(w, http.StatusBadGateway,
+			"agent token mismatch; restart the Go service and C++ agent with the same SENTINEL_AGENT_TOKEN")
 	case http.StatusForbidden:
-		writeError(w, http.StatusForbidden, "protected process or invalid agent authorization")
+		writeError(w, http.StatusForbidden, "agent refused to terminate a protected process")
 	default:
 		s.logger.Printf("local agent rejected termination for PID %d with HTTP %d",
 			target.PID, response.StatusCode)
 		writeError(w, http.StatusBadGateway, "local agent could not terminate the process")
 	}
+}
+
+func (s *Server) removeLatestProcess(pid uint32, updatedAt time.Time) {
+	s.latestMu.Lock()
+	current, ok := s.latestByPID[pid]
+	if ok && current.updatedAt.Equal(updatedAt) {
+		delete(s.latestByPID, pid)
+	}
+	s.latestMu.Unlock()
+	if !ok || !current.updatedAt.Equal(updatedAt) {
+		return
+	}
+	payload := []byte(`{"type":"process_removed","pid":` + strconv.FormatUint(uint64(pid), 10) + `}`)
+	s.hub.broadcast(payload)
 }
 
 func parseHistoryFilter(query url.Values) (store.HistoryFilter, error) {

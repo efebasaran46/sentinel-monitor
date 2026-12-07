@@ -724,7 +724,7 @@ void AlertServer::HandleClient(SOCKET client) {
             }
             if (terminateRequest &&
                 !IsAuthorizedTermination(request.substr(0, headerEnd))) {
-                SendResponse(client, 403, "Forbidden");
+                SendResponse(client, 401, "Unauthorized");
                 return;
             }
             if (!ParseContentLength(request.substr(0, headerEnd), bodyLength) ||

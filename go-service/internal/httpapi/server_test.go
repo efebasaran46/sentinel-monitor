@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -180,6 +181,8 @@ func TestStaleLiveMetricsArePrunedAfterThreeSeconds(t *testing.T) {
 func TestTerminateProcessRequiresSessionAndCurrentPIDIdentity(t *testing.T) {
 	const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	requestReceived := make(chan struct{}, 1)
+	var agentStatus atomic.Int32
+	agentStatus.Store(http.StatusOK)
 	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := r.Header.Get("X-Agent-Token"); got != token {
 			t.Errorf("agent token = %q, want configured token", got)
@@ -201,8 +204,11 @@ func TestTerminateProcessRequiresSessionAndCurrentPIDIdentity(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		requestReceived <- struct{}{}
-		w.WriteHeader(http.StatusOK)
+		select {
+		case requestReceived <- struct{}{}:
+		default:
+		}
+		w.WriteHeader(int(agentStatus.Load()))
 	}))
 	defer agent.Close()
 
@@ -253,6 +259,51 @@ func TestTerminateProcessRequiresSessionAndCurrentPIDIdentity(t *testing.T) {
 	case <-requestReceived:
 	case <-time.After(time.Second):
 		t.Fatal("termination request was not forwarded to the local agent")
+	}
+	api.latestMu.RLock()
+	_, stillLive := api.latestByPID[9876]
+	api.latestMu.RUnlock()
+	if stillLive {
+		t.Fatal("successfully terminated process remained in the live list")
+	}
+
+	api.latestMu.Lock()
+	api.latestByPID[9876] = liveMetric{
+		metrics:   contract.ProcessMetrics{PID: 9876, AppName: "sample.exe"},
+		updatedAt: time.Now(),
+	}
+	api.latestMu.Unlock()
+	agentStatus.Store(http.StatusNotFound)
+	alreadyExited := httptest.NewRequest(http.MethodPost, "/api/processes/terminate", strings.NewReader(body))
+	alreadyExited.AddCookie(cookie)
+	alreadyExitedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(alreadyExitedResponse, alreadyExited)
+	if alreadyExitedResponse.Code != http.StatusNotFound {
+		t.Fatalf("already-exited terminate status = %d, want %d",
+			alreadyExitedResponse.Code, http.StatusNotFound)
+	}
+	api.latestMu.RLock()
+	_, stillLive = api.latestByPID[9876]
+	api.latestMu.RUnlock()
+	if stillLive {
+		t.Fatal("already-exited process remained in the live list")
+	}
+
+	api.latestMu.Lock()
+	api.latestByPID[9876] = liveMetric{
+		metrics:   contract.ProcessMetrics{PID: 9876, AppName: "sample.exe"},
+		updatedAt: time.Now(),
+	}
+	api.latestMu.Unlock()
+	agentStatus.Store(http.StatusUnauthorized)
+	tokenMismatch := httptest.NewRequest(http.MethodPost, "/api/processes/terminate", strings.NewReader(body))
+	tokenMismatch.AddCookie(cookie)
+	tokenMismatchResponse := httptest.NewRecorder()
+	handler.ServeHTTP(tokenMismatchResponse, tokenMismatch)
+	if tokenMismatchResponse.Code != http.StatusBadGateway ||
+		!strings.Contains(tokenMismatchResponse.Body.String(), "agent token mismatch") {
+		t.Fatalf("agent token mismatch response = %d %s",
+			tokenMismatchResponse.Code, tokenMismatchResponse.Body.String())
 	}
 
 	mismatch := httptest.NewRequest(http.MethodPost, "/api/processes/terminate",

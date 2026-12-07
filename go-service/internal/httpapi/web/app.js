@@ -4,6 +4,7 @@
   const $ = (selector) => document.querySelector(selector);
   const liveMetrics = new Map();
   const liveMetricLastSeen = new Map();
+  const terminatingApps = new Set();
   const liveMetricTTL = 3000;
   const dismissedAlertStorageKey = "supheli.dismissed-alerts.v1";
   const dismissedHistoryStorageKey = "supheli.dismissed-history.v1";
@@ -137,7 +138,9 @@
       } catch (_) {
         // Keep the generic HTTP message when the response is not JSON.
       }
-      throw new Error(detail);
+      const error = new Error(detail);
+      error.status = response.status;
+      throw error;
     }
     if (response.status === 204) return null;
     return response.json();
@@ -209,7 +212,10 @@
     socket.addEventListener("message", (event) => {
       try {
         const metric = JSON.parse(event.data);
-        if (metric && Number.isInteger(metric.pid)) {
+        if (metric && metric.type === "process_removed" && Number.isInteger(metric.pid)) {
+          liveMetrics.delete(metric.pid);
+          liveMetricLastSeen.delete(metric.pid);
+        } else if (metric && Number.isInteger(metric.pid)) {
           liveMetrics.set(metric.pid, metric);
           liveMetricLastSeen.set(metric.pid, Date.now());
         }
@@ -291,7 +297,7 @@
     $("#totalCpu").textContent = prettyNumber(totals.cpu, 1);
     $("#totalRam").textContent = prettyNumber(totals.ram, 0);
     $("#ramGb").textContent = `${prettyNumber(totals.ram / 1024, 2)} GiB`;
-    $("#processCount").textContent = `${totals.metrics.length} uygulama`;
+    $("#processCount").textContent = `${groupProcessMetrics(totals.metrics).length} uygulama`;
 
     const down = prettyBytes(totals.down, true).split(" ");
     const up = prettyBytes(totals.up, true).split(" ");
@@ -398,36 +404,47 @@
 
   function renderProcessTable(metrics) {
     const query = $("#processSearch").value.trim().toLocaleLowerCase("tr-TR");
-    const filtered = metrics.filter((metric) => {
-      const searchText = `${metric.app_name} ${metric.pid} ${(metric.remote_ips || []).join(" ")}`.toLocaleLowerCase("tr-TR");
+    const filtered = groupProcessMetrics(metrics).filter((group) => {
+      const processIds = group.processes.map((process) => process.pid).join(" ");
+      const searchText = `${group.app_name} ${processIds} ${group.remote_ips.join(" ")}`.toLocaleLowerCase("tr-TR");
       return searchText.includes(query);
     });
     filtered.sort((left, right) => compareMetrics(left, right, sortKey) * sortDirection);
 
     const body = $("#processRows");
     body.replaceChildren();
-    for (const metric of filtered) {
+    for (const group of filtered) {
       const row = document.createElement("tr");
       const appCell = document.createElement("td");
       const app = document.createElement("div");
       app.className = "app-cell";
       const avatar = document.createElement("span");
       avatar.className = "app-avatar";
-      avatar.textContent = String(metric.app_name || "?").slice(0, 1).toUpperCase();
+      avatar.textContent = String(group.app_name || "?").slice(0, 1).toUpperCase();
       const appName = document.createElement("span");
-      appName.textContent = metric.app_name || "Bilinmeyen uygulama";
+      appName.textContent = group.app_name || "Bilinmeyen uygulama";
+      if (group.processes.length > 1) {
+        appName.textContent += ` (${group.processes.length} süreç)`;
+      }
       app.append(avatar, appName);
       appCell.append(app);
       row.append(appCell);
-      appendCell(row, metric.pid, "pid-cell");
-      appendCell(row, `${prettyNumber(metric.cpu_percent, 1)}%`, "cpu-cell numeric-cell");
-      appendCell(row, `${prettyNumber(metric.ram_mb, 1)} MiB`, "numeric-cell");
-      appendCell(row, prettyBytes(metric.bytes_recv, true), "numeric-cell");
-      appendCell(row, prettyBytes(metric.bytes_sent, true), "numeric-cell");
+      const pidCell = document.createElement("td");
+      pidCell.className = "pid-cell";
+      const pids = group.processes.map((process) => process.pid);
+      pidCell.textContent = pids.length > 3
+        ? `${pids.slice(0, 3).join(", ")} +${pids.length - 3}`
+        : pids.join(", ");
+      pidCell.title = pids.join(", ");
+      row.append(pidCell);
+      appendCell(row, `${prettyNumber(group.cpu_percent, 1)}%`, "cpu-cell numeric-cell");
+      appendCell(row, `${prettyNumber(group.ram_mb, 1)} MiB`, "numeric-cell");
+      appendCell(row, prettyBytes(group.bytes_recv, true), "numeric-cell");
+      appendCell(row, prettyBytes(group.bytes_sent, true), "numeric-cell");
       const ipCell = document.createElement("td");
       const ipList = document.createElement("div");
       ipList.className = "ip-list";
-      const ips = Array.isArray(metric.remote_ips) ? metric.remote_ips : [];
+      const ips = group.remote_ips;
       for (const ip of ips.slice(0, 2)) {
         const chip = document.createElement("span");
         chip.className = "ip-chip";
@@ -446,14 +463,17 @@
       row.append(ipCell);
       if (processTerminationEnabled) {
         const actionCell = document.createElement("td");
+        const actions = document.createElement("div");
+        actions.className = "process-actions";
         const terminateButton = document.createElement("button");
         terminateButton.className = "terminate-button";
         terminateButton.type = "button";
-        terminateButton.dataset.terminatePid = String(metric.pid);
-        terminateButton.dataset.appName = String(metric.app_name || "");
-        terminateButton.textContent = "Kapat";
-        terminateButton.setAttribute("aria-label", `${metric.app_name || "Uygulama"} uygulamasını kapat`);
-        actionCell.append(terminateButton);
+        terminateButton.dataset.terminateApp = group.app_name;
+        terminateButton.disabled = terminatingApps.has(group.app_name.toLocaleLowerCase("tr-TR"));
+        terminateButton.textContent = "Uygulamayı kapat";
+        terminateButton.setAttribute("aria-label", `${group.app_name} uygulamasının ${group.processes.length} sürecini kapat`);
+        actions.append(terminateButton);
+        actionCell.append(actions);
         row.append(actionCell);
       }
       body.append(row);
@@ -462,8 +482,45 @@
     $("#emptyProcesses").hidden = filtered.length !== 0;
   }
 
+  function groupProcessMetrics(metrics) {
+    const groups = new Map();
+    for (const metric of metrics) {
+      const appName = String(metric.app_name || "Bilinmeyen uygulama").trim();
+      const key = appName.toLowerCase();
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          app_name: appName,
+          pid: metric.pid,
+          processes: [],
+          cpu_percent: 0,
+          ram_mb: 0,
+          bytes_recv: 0,
+          bytes_sent: 0,
+          remote_ips: new Set(),
+        };
+        groups.set(key, group);
+      }
+      group.processes.push(metric);
+      group.pid = Math.min(group.pid, metric.pid);
+      group.cpu_percent += Number(metric.cpu_percent) || 0;
+      group.ram_mb += Number(metric.ram_mb) || 0;
+      group.bytes_recv += Number(metric.bytes_recv) || 0;
+      group.bytes_sent += Number(metric.bytes_sent) || 0;
+      for (const ip of Array.isArray(metric.remote_ips) ? metric.remote_ips : []) {
+        group.remote_ips.add(ip);
+      }
+    }
+
+    return Array.from(groups.values(), (group) => ({
+      ...group,
+      processes: group.processes.sort((left, right) => left.pid - right.pid),
+      remote_ips: Array.from(group.remote_ips).sort(),
+    }));
+  }
+
   function compareMetrics(left, right, key) {
-    if (key === "app_name") return String(left.app_name).localeCompare(String(right.app_name));
+    if (key === "app_name") return String(left.app_name).localeCompare(String(right.app_name), "tr-TR");
     const a = Number(left[key]) || 0;
     const b = Number(right[key]) || 0;
     return a - b;
@@ -479,27 +536,59 @@
   $("#processSearch").addEventListener("input", renderLive);
   $("#processRows").addEventListener("click", async (event) => {
     if (!(event.target instanceof Element)) return;
-    const button = event.target.closest("button[data-terminate-pid]");
+    const button = event.target.closest("button[data-terminate-app]");
     if (!button) return;
-    const pid = Number(button.dataset.terminatePid);
-    const appName = button.dataset.appName || "Uygulama";
-    if (!Number.isInteger(pid) || pid <= 4 || !processTerminationEnabled) return;
-    if (!window.confirm(`${appName} (PID: ${pid}) sürecini kapatmak istiyor musunuz? Açık çalışmalar kaybolabilir.`)) {
+    const appName = button.dataset.terminateApp || "Uygulama";
+    const appKey = appName.toLocaleLowerCase("tr-TR");
+    const processes = Array.from(liveMetrics.values()).filter((process) =>
+      String(process.app_name || "Bilinmeyen uygulama").trim().toLocaleLowerCase("tr-TR") === appKey);
+    if (!processes.length || !processTerminationEnabled || terminatingApps.has(appKey)) return;
+    if (!window.confirm(`${appName} uygulamasına ait listelenen ${processes.length} sürecin tamamı kapatılacak. Açık çalışmalar kaybolabilir.`)) {
       return;
     }
 
-    button.disabled = true;
+    terminatingApps.add(appKey);
+    renderLive();
     try {
-      await requestJSON("/api/processes/terminate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pid, app_name: appName }),
-      });
-      showToast(`${appName} (PID: ${pid}) kapatıldı.`);
-    } catch (error) {
-      showToast(error.message);
+      const results = await Promise.all(processes.map(async (process) => {
+        try {
+          await requestJSON("/api/processes/terminate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pid: process.pid, app_name: process.app_name }),
+          });
+          return { pid: process.pid, status: "closed" };
+        } catch (error) {
+          if (error.status === 404 || error.status === 409) {
+            return { pid: process.pid, status: "gone" };
+          }
+          return { pid: process.pid, status: "failed", error };
+        }
+      }));
+      let closed = 0;
+      let gone = 0;
+      const failures = [];
+      for (const result of results) {
+        if (result.status === "closed" || result.status === "gone") {
+          liveMetrics.delete(result.pid);
+          liveMetricLastSeen.delete(result.pid);
+          if (result.status === "closed") closed++;
+          else gone++;
+        } else {
+          failures.push(result.error);
+        }
+      }
+      renderLive();
+      if (failures.length) {
+        showToast(`${closed} süreç kapatıldı; ${failures.length} süreç kapatılamadı. ${failures[0].message}`);
+      } else if (gone) {
+        showToast(`${appName}: ${closed} süreç kapatıldı, ${gone} süreç zaten çalışmıyordu.`);
+      } else {
+        showToast(`${appName}: ${closed} süreç kapatıldı.`);
+      }
     } finally {
-      button.disabled = false;
+      terminatingApps.delete(appKey);
+      renderLive();
     }
   });
   document.querySelectorAll("[data-sort]").forEach((button) => {

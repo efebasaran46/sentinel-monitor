@@ -24,13 +24,13 @@ Set-Location .\go-service
 $env:MONITOR_USERNAME = "admin"
 $env:MONITOR_PASSWORD = "BURAYA-EN-AZ-12-KARAKTERLI-GUCLU-BIR-PAROLA"
 $bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
 $token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+[Environment]::SetEnvironmentVariable("SENTINEL_AGENT_TOKEN", $token, "User")
 $env:SENTINEL_AGENT_TOKEN = $token
-Write-Output "Yukseltilmis ajan penceresine kopyalanacak token: $token"
 go test ./...
 go build ./cmd/monitor
-.\monitor.exe
 ```
 
 Servis varsayilan olarak duz HTTP ile `0.0.0.0:8080` adresinde dinler ve SQLite
@@ -44,21 +44,19 @@ verilerini sifrelemez. Servisi yalnizca guvenilir ozel agda kullanin, 8080
 portunu Windows Guvenlik Duvari ile sinirlayin ve internete acmayin/yonlendirici
 uzerinden port yonlendirmesi yapmayin.
 
-### 2. C++ ajanini derleyip yonetici olarak calistirin
+### 2. C++ ajanini derleyip servislerle birlikte baslatin
 
-Ikinci PowerShell penceresinde, proje kok dizininden:
+Proje kok dizininde ayni PowerShell penceresinden:
 
 ```powershell
 cmake -S .\cpp-agent -B .\cpp-agent\build
 cmake --build .\cpp-agent\build --config Release
-$env:SENTINEL_AGENT_TOKEN = "GO_SERVISI_PENCERESINDE_YAZDIRILAN_TOKENI_BURAYA_YAPISTIRIN"
-$agent = Get-ChildItem .\cpp-agent\build -Filter cpp-agent.exe -Recurse |
-    Select-Object -First 1
-if (-not $agent) { throw "cpp-agent.exe bulunamadi" }
-Start-Process -FilePath $agent.FullName -Verb RunAs
+.\starter.ps1
 ```
 
-UAC yonetici onayini verin. Ajan her saniye metrikleri yerel Go servisine
+Betik kullanici ortamindaki `SENTINEL_AGENT_TOKEN` degerini Go servisine ve
+yukseltilmis ajana aktarir; UAC yonetici onayini verin. Betigi calistirmadan once
+eski Go servisini ve C++ ajanini kapatin. Ajan her saniye metrikleri yerel Go servisine
 gonderir; Go tarafindaki esik kurallari uyarilari ajanin
 `127.0.0.1:9090/alert` ucuna iletir. Ajanin bu adres ve servis portlari
 varsayilanlari `cpp-agent` konfigurasyonundadir. Ayni 64 karakterlik hex
@@ -66,6 +64,11 @@ varsayilanlari `cpp-agent` konfigurasyonundadir. Ayni 64 karakterlik hex
 panelden gorunen bir sureci kapatabilir. Ajan PID ve uygulama adini yeniden
 dogrular; kendi surecini ve Windows dizinindeki surecleri kapatmayi reddeder.
 Gercek kurulumda guclu rastgele bir ortak anahtar kullanin.
+Paneldeki kapatma istegi once Go servisine, oradan C++ ajanina gider; dogrudan
+`9090/terminate` icin kullanilan anahtar Go servisindeki anahtari dogrulamaz.
+Iki sureci de ayni `SENTINEL_AGENT_TOKEN` ile baslatin ve anahtari degistirince
+ikisini de yeniden baslatin. Ajan `401` donerse anahtarlar eslesmiyordur; `403`
+korumali bir surecin kapatilmasinin reddedildigini belirtir.
 
 ### 3. Telefon veya baska bir LAN cihazindan erisim
 
