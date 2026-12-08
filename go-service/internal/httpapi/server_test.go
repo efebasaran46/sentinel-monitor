@@ -57,6 +57,11 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="loginForm"`) {
 		t.Fatalf("dashboard response status=%d body=%s", response.Code, response.Body.String())
 	}
+	for _, marker := range []string{`id="languageView"`, `id="languageButton"`, `id="qrButton"`, `id="connectDialog"`} {
+		if !strings.Contains(response.Body.String(), marker) {
+			t.Fatalf("embedded dashboard is missing %q", marker)
+		}
+	}
 	csp := response.Header().Get("Content-Security-Policy")
 	if csp == "" || !strings.Contains(csp, "ws:") || !strings.Contains(csp, "wss:") {
 		t.Fatal("dashboard response is missing its content security policy")
@@ -71,7 +76,8 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "openWebSocket") ||
 		!strings.Contains(response.Body.String(), `window.location.protocol === "https:" ? "wss:" : "ws:"`) ||
-		!strings.Contains(response.Body.String(), "new WebSocket(`${websocketProtocol}//${window.location.host}/ws`)") {
+		!strings.Contains(response.Body.String(), "new WebSocket(`${websocketProtocol}//${window.location.host}/ws`)") ||
+		!strings.Contains(response.Body.String(), "function openConnectDialog()") {
 		t.Fatalf("embedded JavaScript response status=%d", response.Code)
 	}
 }

@@ -33,6 +33,10 @@ build.ninja
 *.key
 *.pfx
 
+# Python runtime cache
+__pycache__/
+*.py[cod]
+
 # Operating system files
 Thumbs.db
 .DS_Store

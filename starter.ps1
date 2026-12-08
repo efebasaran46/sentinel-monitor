@@ -15,16 +15,65 @@ if ($portsInUse) {
     throw "Eski servis/ajan calisiyor: $($owners -join '; '). Once bu surecleri kapatin."
 }
 
-$service = Join-Path $root "go-service\monitor.exe"
-if (-not (Test-Path -LiteralPath $service)) {
-    throw "Go servisi bulunamadi: $service"
+$service = Get-ChildItem -Path $root -Filter monitor.exe -File -Recurse -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $service) {
+    throw "monitor.exe, starter.ps1 klasoru veya alt klasorlerinde bulunamadi: $root"
 }
 
-$agent = Get-ChildItem (Join-Path $root "cpp-agent") -Filter cpp-agent.exe -File -Recurse |
+$agent = Get-ChildItem -Path $root -Filter cpp-agent.exe -File -Recurse -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $agent) {
-    throw "cpp-agent.exe bulunamadi. Once C++ ajanini derleyin."
+    throw "cpp-agent.exe, starter.ps1 klasoru veya alt klasorlerinde bulunamadi: $root"
 }
 
-Start-Process -FilePath $service -WorkingDirectory (Join-Path $root "go-service")
-Start-Process -FilePath $agent.FullName -Verb RunAs
+$hasCustomCert = -not [string]::IsNullOrWhiteSpace($env:MONITOR_TLS_CERT_FILE)
+$hasCustomKey = -not [string]::IsNullOrWhiteSpace($env:MONITOR_TLS_KEY_FILE)
+if ($hasCustomCert -ne $hasCustomKey) {
+    throw "MONITOR_TLS_CERT_FILE ve MONITOR_TLS_KEY_FILE birlikte ayarlanmalidir."
+}
+if (-not $hasCustomCert) {
+    $httpsSetupExe = Get-ChildItem -Path $root -Filter setup_local_https.exe -File -Recurse -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $httpsSetupScript = Get-ChildItem -Path $root -Filter setup_local_https.py -File -Recurse -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+
+    if ($httpsSetupScript) {
+        $httpsBaseDirectory = Split-Path -Parent $httpsSetupScript.FullName
+    } elseif ($httpsSetupExe -and (Split-Path -Leaf (Split-Path -Parent $httpsSetupExe.FullName)) -eq "dist") {
+        $httpsBaseDirectory = Split-Path -Parent (Split-Path -Parent $httpsSetupExe.FullName)
+    } elseif ($httpsSetupExe) {
+        $httpsBaseDirectory = Split-Path -Parent $httpsSetupExe.FullName
+    } else {
+        throw "setup_local_https.exe veya setup_local_https.py, starter.ps1 klasoru veya alt klasorlerinde bulunamadi: $root"
+    }
+
+    $env:SENTINEL_HTTPS_BASE_DIR = $httpsBaseDirectory
+    if ($httpsSetupExe) {
+        & $httpsSetupExe.FullName
+    } else {
+        $pythonLauncher = Get-Command py -ErrorAction SilentlyContinue
+        if ($pythonLauncher) {
+            $pythonPrefix = @("-3")
+        } else {
+            $pythonLauncher = Get-Command python -ErrorAction SilentlyContinue
+            $pythonPrefix = @()
+        }
+        if (-not $pythonLauncher) {
+            throw "Python 3 bulunamadi; setup_local_https.exe kullanin veya Python 3 kurun."
+        }
+        & $pythonLauncher.Source @pythonPrefix -c "import cryptography"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Python cryptography paketi eksik. 'py -3 -m pip install cryptography' komutuyla kurun."
+        }
+        & $pythonLauncher.Source @pythonPrefix $httpsSetupScript.FullName
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "HTTPS sertifikasi hazirlanamadi; servis baslatilmadi."
+    }
+    Remove-Item Env:SENTINEL_HTTPS_BASE_DIR -ErrorAction SilentlyContinue
+    $env:MONITOR_TLS_CERT_FILE = Join-Path $httpsBaseDirectory "certs\localhost.crt"
+    $env:MONITOR_TLS_KEY_FILE = Join-Path $httpsBaseDirectory "certs\localhost-key.pem"
+}
+Start-Process -FilePath $service.FullName -WorkingDirectory (Split-Path -Parent $service.FullName)
+Start-Process -FilePath $agent.FullName -WorkingDirectory (Split-Path -Parent $agent.FullName) -Verb RunAs

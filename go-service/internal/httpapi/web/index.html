@@ -9,57 +9,78 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <main id="loginView" class="auth-shell">
+  <main id="languageView" class="language-screen" role="dialog" aria-modal="true" aria-labelledby="languageTitle">
+    <section class="language-card">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><path d="M20 3 34 8v10c0 9-5.8 15.2-14 19C11.8 33.2 6 27 6 18V8l14-5Z"/><path d="m13.5 20 4.2 4.2 9-9"/></svg>
+      </div>
+      <p class="eyebrow">SENTINEL</p>
+      <h1 id="languageTitle" data-i18n="languageTitle">Choose your language</h1>
+      <p class="muted language-copy" data-i18n="languageDescription">Select the language for the dashboard.</p>
+      <div class="language-options">
+        <button class="language-option" type="button" data-select-language="tr">
+          <span class="language-code">TR</span><span><strong>Türkçe</strong><small>Türkçe devam et</small></span><span class="language-arrow" aria-hidden="true">→</span>
+        </button>
+        <button class="language-option" type="button" data-select-language="en">
+          <span class="language-code">EN</span><span><strong>English</strong><small>Continue in English</small></span><span class="language-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+      <button id="closeLanguage" class="language-close" type="button" data-i18n="close" hidden>Close</button>
+    </section>
+  </main>
+
+  <main id="loginView" class="auth-shell" hidden>
     <section class="auth-card" aria-labelledby="loginTitle">
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 40 40"><path d="M20 3 34 8v10c0 9-5.8 15.2-14 19C11.8 33.2 6 27 6 18V8l14-5Z"/><path d="m13.5 20 4.2 4.2 9-9"/></svg>
       </div>
-      <p class="eyebrow">SİSTEM GÜVENLİK MERKEZİ</p>
-      <h1 id="loginTitle">Tekrar hoş geldiniz</h1>
-      <p class="muted auth-copy">Canlı sistem görünümüne erişmek için oturum açın.</p>
+      <p class="eyebrow" data-i18n="securityCenter">SİSTEM GÜVENLİK MERKEZİ</p>
+      <h1 id="loginTitle" data-i18n="welcomeBack">Tekrar hoş geldiniz</h1>
+      <p class="muted auth-copy" data-i18n="loginIntro">Canlı sistem görünümüne erişmek için oturum açın.</p>
       <form id="loginForm" class="login-form">
-        <label for="username">Kullanıcı adı</label>
+        <label for="username" data-i18n="username">Kullanıcı adı</label>
         <input id="username" name="username" autocomplete="username" required autofocus>
-        <label for="password">Parola</label>
+        <label for="password" data-i18n="password">Parola</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
         <p id="loginError" class="form-error" role="alert" hidden></p>
         <button id="loginButton" class="button button-primary button-wide" type="submit">
-          <span>Güvenli giriş</span><span aria-hidden="true">→</span>
+          <span data-i18n="secureLogin">Güvenli giriş</span><span aria-hidden="true">→</span>
         </button>
       </form>
+      <button id="loginLanguageButton" class="text-button" type="button" data-i18n="changeLanguage">Dil / Language</button>
     </section>
-    <p class="auth-version">SENTINEL <span>·</span> WINDOWS MONITOR</p>
+    <p class="auth-version">SENTINEL <span>·</span> <span data-i18n="windowsMonitor">WINDOWS MONITOR</span></p>
   </main>
 
   <div id="appView" class="app-shell" hidden>
     <aside class="sidebar">
-      <a class="brand" href="/" aria-label="Sentinel ana sayfa">
+      <a class="brand" href="/" aria-label="Sentinel ana sayfa" data-i18n-aria-label="home">
         <span class="brand-mark brand-mark-small" aria-hidden="true">
           <svg viewBox="0 0 40 40"><path d="M20 3 34 8v10c0 9-5.8 15.2-14 19C11.8 33.2 6 27 6 18V8l14-5Z"/><path d="m13.5 20 4.2 4.2 9-9"/></svg>
         </span>
         <span><strong>sentinel</strong><small>SECURITY MONITOR</small></span>
       </a>
-      <p class="nav-caption">ÇALIŞMA ALANI</p>
-      <nav class="main-nav" aria-label="Ana gezinme">
+      <p class="nav-caption" data-i18n="workspace">ÇALIŞMA ALANI</p>
+      <nav class="main-nav" aria-label="Ana gezinme" data-i18n-aria-label="mainNavigation">
         <button class="nav-item active" data-view="live" type="button">
-          <span class="nav-icon" aria-hidden="true">◉</span><span>Canlı izleme</span>
+          <span class="nav-icon" aria-hidden="true">◉</span><span data-i18n="liveMonitoring">Canlı izleme</span>
         </button>
         <button class="nav-item" data-view="history" type="button">
-          <span class="nav-icon" aria-hidden="true">◷</span><span>Geçmiş kullanım</span>
+          <span class="nav-icon" aria-hidden="true">◷</span><span data-i18n="usageHistory">Geçmiş kullanım</span>
         </button>
         <button class="nav-item" data-view="alerts" type="button">
-          <span class="nav-icon" aria-hidden="true">◇</span><span>Güvenlik alarmları</span>
+          <span class="nav-icon" aria-hidden="true">◇</span><span data-i18n="securityAlerts">Güvenlik alarmları</span>
           <span id="alertNavCount" class="nav-count" hidden>0</span>
         </button>
       </nav>
       <div class="sidebar-bottom">
         <div class="agent-card">
           <span class="agent-icon" aria-hidden="true">⌘</span>
-          <div><strong>Windows ajanı</strong><small id="agentStatusText">Bağlantı bekleniyor</small></div>
+          <div><strong data-i18n="windowsAgent">Windows ajanı</strong><small id="agentStatusText" data-i18n="waitingConnection">Bağlantı bekleniyor</small></div>
           <span id="agentStatusDot" class="status-dot status-dot-muted"></span>
         </div>
         <button id="logoutButton" class="logout-button" type="button">
-          <span aria-hidden="true">↪</span> Oturumu kapat
+          <span aria-hidden="true">↪</span> <span data-i18n="logout">Oturumu kapat</span>
         </button>
       </div>
     </aside>
@@ -71,127 +92,129 @@
             <svg viewBox="0 0 40 40"><path d="M20 3 34 8v10c0 9-5.8 15.2-14 19C11.8 33.2 6 27 6 18V8l14-5Z"/><path d="m13.5 20 4.2 4.2 9-9"/></svg>
           </span><strong>sentinel</strong>
         </div>
-        <div class="breadcrumb"><span>Çalışma alanı</span><b>/</b><strong id="pageTitle">Canlı izleme</strong></div>
+        <div class="breadcrumb"><span data-i18n="workspaceTitle">Çalışma alanı</span><b>/</b><strong id="pageTitle">Canlı izleme</strong></div>
         <div class="topbar-right">
           <span class="live-pill"><span id="connectionDot" class="status-dot status-dot-muted"></span><span id="connectionText">Bağlanıyor</span></span>
           <span class="topbar-divider"></span>
           <span id="clock" class="clock">--:--:--</span>
-          <button id="mobileLogoutButton" class="icon-button mobile-logout" type="button" aria-label="Oturumu kapat">↪</button>
+          <button id="qrButton" class="utility-button" type="button" title="Connect from a phone" aria-label="Connect from a phone" data-i18n-aria-label="phoneQr"><span aria-hidden="true">▦</span><span data-i18n="phoneQr">Telefon QR</span></button>
+          <button id="languageButton" class="locale-button" type="button" title="Change language" aria-label="Change language">TR</button>
+          <button id="mobileLogoutButton" class="icon-button mobile-logout" type="button" aria-label="Oturumu kapat" data-i18n-aria-label="logout">↪</button>
         </div>
       </header>
 
       <div class="content-wrap">
         <section id="livePanel" class="view-panel">
           <div class="page-heading">
-            <div><p class="eyebrow">SİSTEM GENEL BAKIŞI</p><h1>Canlı izleme</h1>
-              <p class="muted">Uygulama etkinliği ve kaynak kullanımını gerçek zamanlı takip edin.</p></div>
+            <div><p class="eyebrow" data-i18n="systemOverview">SİSTEM GENEL BAKIŞI</p><h1 data-i18n="liveMonitoring">Canlı izleme</h1>
+              <p class="muted" data-i18n="liveIntro">Uygulama etkinliği ve kaynak kullanımını gerçek zamanlı takip edin.</p></div>
             <div class="updated-label"><span class="pulse-dot"></span><span id="lastUpdated">Veri bekleniyor</span></div>
           </div>
 
           <div class="metrics-grid">
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-cpu">⌁</span><span class="metric-label">TOPLAM CPU</span><span class="metric-unit">%</span></div>
+              <div class="metric-top"><span class="metric-icon icon-cpu">⌁</span><span class="metric-label" data-i18n="totalCpu">TOPLAM CPU</span><span class="metric-unit">%</span></div>
               <div class="metric-value"><strong id="totalCpu">0.0</strong><span>%</span></div>
-              <div class="metric-foot"><span class="metric-note">Uygulama toplamı</span><span id="processCount">0 uygulama</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="applicationTotal">Uygulama toplamı</span><span id="processCount">0 uygulama</span></div>
             </article>
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-memory">▤</span><span class="metric-label">TOPLAM RAM</span><span class="metric-unit">MiB</span></div>
+              <div class="metric-top"><span class="metric-icon icon-memory">▤</span><span class="metric-label" data-i18n="totalRam">TOPLAM RAM</span><span class="metric-unit">MiB</span></div>
               <div class="metric-value"><strong id="totalRam">0</strong><span>MiB</span></div>
-              <div class="metric-foot"><span class="metric-note">Sistem genelinde kullanılan</span><span id="ramGb">0.00 GiB</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="systemUsed">Sistem genelinde kullanılan</span><span id="ramGb">0.00 GiB</span></div>
             </article>
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-down">↓</span><span class="metric-label">İNDİRME HIZI</span><span class="metric-unit">/ sn</span></div>
+              <div class="metric-top"><span class="metric-icon icon-down">↓</span><span class="metric-label" data-i18n="downloadSpeed">İNDİRME HIZI</span><span class="metric-unit" data-i18n="perSecond">/ sn</span></div>
               <div class="metric-value"><strong id="totalDownload">0</strong><span id="downloadUnit">B/s</span></div>
-              <div class="metric-foot"><span class="metric-note">Tüm uygulamalar</span><span class="metric-live">CANLI</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="allApplications">Tüm uygulamalar</span><span class="metric-live" data-i18n="live">CANLI</span></div>
             </article>
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-up">↑</span><span class="metric-label">YÜKLEME HIZI</span><span class="metric-unit">/ sn</span></div>
+              <div class="metric-top"><span class="metric-icon icon-up">↑</span><span class="metric-label" data-i18n="uploadSpeed">YÜKLEME HIZI</span><span class="metric-unit" data-i18n="perSecond">/ sn</span></div>
               <div class="metric-value"><strong id="totalUpload">0</strong><span id="uploadUnit">B/s</span></div>
-              <div class="metric-foot"><span class="metric-note">Tüm uygulamalar</span><span class="metric-live">CANLI</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="allApplications">Tüm uygulamalar</span><span class="metric-live" data-i18n="live">CANLI</span></div>
             </article>
           </div>
 
           <div class="charts-grid">
             <article class="panel chart-panel">
-              <div class="panel-heading"><div><h2>CPU kullanımı</h2><p class="muted">Son 60 saniye</p></div><span class="legend"><i class="legend-cpu"></i> CPU %</span></div>
-              <canvas id="cpuChart" aria-label="Son 60 saniyedeki CPU kullanımı"></canvas>
+              <div class="panel-heading"><div><h2 data-i18n="cpuUsage">CPU kullanımı</h2><p class="muted" data-i18n="last60Seconds">Son 60 saniye</p></div><span class="legend"><i class="legend-cpu"></i> CPU %</span></div>
+              <canvas id="cpuChart" aria-label="Son 60 saniyedeki CPU kullanımı" data-i18n-aria-label="cpuChartLabel"></canvas>
             </article>
             <article class="panel chart-panel">
-              <div class="panel-heading"><div><h2>Ağ trafiği</h2><p class="muted">Saniyelik aktarım</p></div><span class="legend"><i class="legend-down"></i> İndirilen <i class="legend-up"></i> Yüklenen</span></div>
-              <canvas id="networkChart" aria-label="Son 60 saniyedeki ağ trafiği"></canvas>
+              <div class="panel-heading"><div><h2 data-i18n="networkTraffic">Ağ trafiği</h2><p class="muted" data-i18n="perSecondTransfer">Saniyelik aktarım</p></div><span class="legend"><i class="legend-down"></i> <span data-i18n="downloaded">İndirilen</span> <i class="legend-up"></i> <span data-i18n="uploaded">Yüklenen</span></span></div>
+              <canvas id="networkChart" aria-label="Son 60 saniyedeki ağ trafiği" data-i18n-aria-label="networkChartLabel"></canvas>
             </article>
           </div>
 
           <section class="panel process-panel">
             <div class="panel-heading process-heading">
-              <div><h2>Çalışan uygulamalar</h2><p class="muted"><span id="visibleProcessCount">0</span> uygulama gösteriliyor</p></div>
-              <label class="search-box"><span aria-hidden="true">⌕</span><input id="processSearch" type="search" placeholder="Uygulama veya IP ara…" autocomplete="off"></label>
+              <div><h2 data-i18n="runningApplications">Çalışan uygulamalar</h2><p class="muted"><span id="visibleProcessCount">0</span> <span data-i18n="applicationsShown">uygulama gösteriliyor</span></p></div>
+              <label class="search-box"><span aria-hidden="true">⌕</span><input id="processSearch" type="search" placeholder="Uygulama veya IP ara…" data-i18n-placeholder="searchAppIp" autocomplete="off"></label>
             </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead><tr>
-                  <th><button data-sort="app_name" type="button">UYGULAMA <span class="sort-mark">↕</span></button></th>
+                  <th><button data-sort="app_name" type="button"><span data-i18n="application">UYGULAMA</span> <span class="sort-mark">↕</span></button></th>
                   <th><button data-sort="pid" type="button">PID <span class="sort-mark">↕</span></button></th>
                   <th><button data-sort="cpu_percent" type="button">CPU <span class="sort-mark">↕</span></button></th>
                   <th><button data-sort="ram_mb" type="button">RAM <span class="sort-mark">↕</span></button></th>
-                  <th><button data-sort="bytes_recv" type="button">İNDİRİLEN / SN <span class="sort-mark">↕</span></button></th>
-                  <th><button data-sort="bytes_sent" type="button">YÜKLENEN / SN <span class="sort-mark">↕</span></button></th>
-                  <th>UZAK IP ADRESLERİ</th>
-                  <th id="terminationHeader" hidden>İŞLEM</th>
+                  <th><button data-sort="bytes_recv" type="button"><span data-i18n="downloadedPerSecond">İNDİRİLEN / SN</span> <span class="sort-mark">↕</span></button></th>
+                  <th><button data-sort="bytes_sent" type="button"><span data-i18n="uploadedPerSecond">YÜKLENEN / SN</span> <span class="sort-mark">↕</span></button></th>
+                  <th data-i18n="remoteIpAddresses">UZAK IP ADRESLERİ</th>
+                  <th id="terminationHeader" data-i18n="action" hidden>İŞLEM</th>
                 </tr></thead>
                 <tbody id="processRows"></tbody>
               </table>
-              <div id="emptyProcesses" class="empty-state"><span class="empty-icon">⌁</span><strong>Henüz süreç verisi yok</strong><span>C++ ajanı bağlandığında canlı ölçümler burada görünür.</span></div>
+              <div id="emptyProcesses" class="empty-state"><span class="empty-icon">⌁</span><strong data-i18n="noProcessData">Henüz süreç verisi yok</strong><span data-i18n="agentConnectHint">C++ ajanı bağlandığında canlı ölçümler burada görünür.</span></div>
             </div>
           </section>
         </section>
 
         <section id="historyPanel" class="view-panel" hidden>
           <div class="page-heading">
-            <div><p class="eyebrow">GEÇMİŞ VERİLER</p><h1>Geçmiş kullanım</h1>
-              <p class="muted">Dakikalık kaynak ve ağ kullanım özetlerini inceleyin.</p></div>
+            <div><p class="eyebrow" data-i18n="historicalData">GEÇMİŞ VERİLER</p><h1 data-i18n="usageHistory">Geçmiş kullanım</h1>
+              <p class="muted" data-i18n="historyIntro">Dakikalık kaynak ve ağ kullanım özetlerini inceleyin.</p></div>
           </div>
           <section class="panel history-panel">
             <div class="filter-bar">
-              <label class="filter-field"><span>Uygulama adı</span><input id="historyApp" type="search" placeholder="Tüm uygulamalar"></label>
-              <label class="filter-field"><span>Başlangıç</span><input id="historyFrom" type="datetime-local"></label>
-              <label class="filter-field"><span>Bitiş</span><input id="historyTo" type="datetime-local"></label>
-              <button id="historySearch" class="button button-primary" type="button">Sorgula</button>
+              <label class="filter-field"><span data-i18n="applicationName">Uygulama adı</span><input id="historyApp" type="search" placeholder="Tüm uygulamalar" data-i18n-placeholder="allApplications"></label>
+              <label class="filter-field"><span data-i18n="from">Başlangıç</span><input id="historyFrom" type="datetime-local"></label>
+              <label class="filter-field"><span data-i18n="to">Bitiş</span><input id="historyTo" type="datetime-local"></label>
+              <button id="historySearch" class="button button-primary" type="button" data-i18n="search">Sorgula</button>
             </div>
             <div class="history-summary">
-              <div><strong id="historyCount">0 kayıt</strong><span id="historyRange" class="muted">Son 1000 kayıtla sınırlıdır · Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.</span></div>
+              <div><strong id="historyCount">0 kayıt</strong><span id="historyRange" class="muted" data-i18n="historyRetention">Son 1000 kayıtla sınırlıdır · Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.</span></div>
               <div class="alert-actions">
-                <button id="restoreDismissedHistory" class="button button-secondary" type="button" hidden>Gizlenenleri göster</button>
-                <button id="clearHistory" class="button button-secondary" type="button">Görüntülenenleri temizle</button>
+                <button id="restoreDismissedHistory" class="button button-secondary" type="button" data-i18n="showHidden" hidden>Gizlenenleri göster</button>
+                <button id="clearHistory" class="button button-secondary" type="button" data-i18n="hideDisplayed">Görüntülenenleri temizle</button>
               </div>
             </div>
             <div class="table-wrap">
               <table class="data-table history-table">
-                <thead><tr><th>ZAMAN ARALIĞI</th><th>UYGULAMA</th><th>PID</th><th>ORT. CPU</th><th>ORT. RAM</th><th>İNDİRİLEN</th><th>YÜKLENEN</th><th>BAĞLANILAN IP'LER</th></tr></thead>
+                <thead><tr><th data-i18n="timeRange">ZAMAN ARALIĞI</th><th data-i18n="application">UYGULAMA</th><th>PID</th><th data-i18n="averageCpu">ORT. CPU</th><th data-i18n="averageRam">ORT. RAM</th><th data-i18n="downloaded">İNDİRİLEN</th><th data-i18n="uploaded">YÜKLENEN</th><th data-i18n="connectedIps">BAĞLANILAN IP'LER</th></tr></thead>
                 <tbody id="historyRows"></tbody>
               </table>
-              <div id="emptyHistory" class="empty-state" hidden><span class="empty-icon">◷</span><strong>Kayıt bulunamadı</strong><span>Farklı bir uygulama veya zaman aralığı deneyin.</span></div>
+              <div id="emptyHistory" class="empty-state" hidden><span class="empty-icon">◷</span><strong data-i18n="noRecords">Kayıt bulunamadı</strong><span data-i18n="tryOtherFilters">Farklı bir uygulama veya zaman aralığı deneyin.</span></div>
             </div>
           </section>
         </section>
 
         <section id="alertsPanel" class="view-panel" hidden>
           <div class="page-heading">
-            <div><p class="eyebrow">TEHDİT GÖRÜNÜMÜ</p><h1>Güvenlik alarmları</h1>
-              <p class="muted">Kural motorunun tetiklediği uyarılar ve ilgili uygulamalar.</p></div>
-            <button id="refreshAlerts" class="button button-secondary" type="button"><span aria-hidden="true">↻</span> Yenile</button>
+            <div><p class="eyebrow" data-i18n="threatView">TEHDİT GÖRÜNÜMÜ</p><h1 data-i18n="securityAlerts">Güvenlik alarmları</h1>
+              <p class="muted" data-i18n="alertsIntro">Kural motorunun tetiklediği uyarılar ve ilgili uygulamalar.</p></div>
+            <button id="refreshAlerts" class="button button-secondary" type="button"><span aria-hidden="true">↻</span> <span data-i18n="refresh">Yenile</span></button>
           </div>
           <div id="alertSummary" class="alert-summary-card">
             <span class="alert-summary-icon">◇</span>
-            <div><strong id="alertTotal">0 alarm</strong><span class="muted">Gösterilen güvenlik olayı</span></div>
+            <div><strong id="alertTotal">0 alarm</strong><span class="muted" data-i18n="shownSecurityEvents">Gösterilen güvenlik olayı</span></div>
             <span id="alertHealth" class="health-label">SİSTEM İZLENİYOR</span>
           </div>
           <section class="panel alerts-panel">
             <div class="panel-heading alert-list-heading">
-              <div><h2>Alarm geçmişi</h2><p class="muted">Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.</p></div>
+              <div><h2 data-i18n="alertHistory">Alarm geçmişi</h2><p class="muted" data-i18n="alertRetention">Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.</p></div>
               <div class="alert-actions">
-                <button id="restoreDismissedAlerts" class="button button-secondary" type="button" hidden>Gizlenenleri göster</button>
-                <button id="clearAlerts" class="button button-secondary" type="button">Görüntülenenleri temizle</button>
+                <button id="restoreDismissedAlerts" class="button button-secondary" type="button" data-i18n="showHidden" hidden>Gizlenenleri göster</button>
+                <button id="clearAlerts" class="button button-secondary" type="button" data-i18n="hideDisplayed">Görüntülenenleri temizle</button>
               </div>
             </div>
             <div id="alertRows" class="alert-list"></div>
@@ -199,9 +222,22 @@
           </section>
         </section>
       </div>
-      <footer class="page-footer"><span>Sentinel Monitor</span><span>Yerel güvenlik görünümü <i class="status-dot"></i></span></footer>
+      <footer class="page-footer"><span>Sentinel Monitor</span><span><span data-i18n="localSecurityView">Yerel güvenlik görünümü</span> <i class="status-dot"></i></span></footer>
     </main>
   </div>
+
+  <dialog id="connectDialog" class="connect-dialog" aria-labelledby="connectTitle">
+    <div class="connect-heading">
+      <div><p class="eyebrow" data-i18n="lanAccess">LAN ERİŞİMİ</p><h2 id="connectTitle" data-i18n="connectPhone">Telefonla bağlan</h2></div>
+      <button id="closeConnectDialog" class="icon-button" type="button" aria-label="Kapat" data-i18n-aria-label="close">×</button>
+    </div>
+    <p class="muted connect-copy" data-i18n="qrInstructions">Telefonu bu ağa bağlayın ve QR kodunu tarayın.</p>
+    <label class="filter-field connect-address-label"><span data-i18n="networkAddress">Ağ adresi</span><select id="connectAddress"></select></label>
+    <a id="connectLink" class="connect-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+    <div id="connectQrWrap" class="connect-qr-wrap" hidden><img id="connectQr" alt="LAN bağlantı QR kodu" data-i18n-alt="qrCodeAlt"></div>
+    <p id="connectError" class="form-error" role="alert" hidden></p>
+    <p class="connect-note" data-i18n="qrTrustNote">İlk bağlantıda telefonda yerel CA sertifikasına güvenmeniz gerekebilir.</p>
+  </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

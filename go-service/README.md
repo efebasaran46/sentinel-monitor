@@ -39,6 +39,14 @@ must separately trust `%LOCALAPPDATA%\KasaLocalCA\root.cer`. Set both
 skip Python setup and use a custom certificate pair. The login cookie is always
 marked `Secure`.
 
+On first dashboard visit, choose Turkish or English. The browser remembers the
+choice, and the top-bar language control can change it later. After signing in,
+use **Phone QR** to select a private LAN address and display a locally generated
+QR code for the HTTPS dashboard. The QR endpoints require an authenticated
+session; no third-party QR service receives the LAN address. A phone must be on
+the same network and trust `%LOCALAPPDATA%\KasaLocalCA\root.cer` to avoid a
+certificate warning.
+
 The C++ agent sends metrics over HTTP to a separate loopback-only listener at
 `127.0.0.1:8081`; it is not exposed on the LAN and is not affected by dashboard
 TLS configuration.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -39,6 +40,10 @@ func run() error {
 	if err := cfg.validate(); err != nil {
 		return err
 	}
+	_, connectPort, err := net.SplitHostPort(cfg.address)
+	if err != nil {
+		return fmt.Errorf("parse MONITOR_ADDR: %w", err)
+	}
 	logger := log.New(os.Stdout, "monitor: ", log.LstdFlags|log.LUTC)
 	logger.Printf("starting HTTPS monitor server with address=%s database=%s retention_days=%d",
 		cfg.address, cfg.databasePath, cfg.retentionDays)
@@ -67,6 +72,7 @@ func run() error {
 			ProcessControlURL: agentTerminateURL,
 			AgentToken:        cfg.agentToken,
 			HistoryRetention:  time.Duration(cfg.retentionDays) * 24 * time.Hour,
+			ConnectPort:       connectPort,
 			SecureCookie:      true,
 			Logger:            logger,
 		},

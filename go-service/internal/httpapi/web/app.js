@@ -8,6 +8,137 @@
   const liveMetricTTL = 3000;
   const dismissedAlertStorageKey = "supheli.dismissed-alerts.v1";
   const dismissedHistoryStorageKey = "supheli.dismissed-history.v1";
+  const languageStorageKey = "sentinel.language.v1";
+  const messages = {
+    tr: {
+      securityCenter: "SİSTEM GÜVENLİK MERKEZİ", welcomeBack: "Tekrar hoş geldiniz",
+      loginIntro: "Canlı sistem görünümüne erişmek için oturum açın.", username: "Kullanıcı adı",
+      password: "Parola", secureLogin: "Güvenli giriş", changeLanguage: "Dil / Language",
+      windowsMonitor: "WINDOWS MONITOR", home: "Sentinel ana sayfa", workspace: "ÇALIŞMA ALANI", mainNavigation: "Ana gezinme",
+      liveMonitoring: "Canlı izleme", usageHistory: "Geçmiş kullanım", securityAlerts: "Güvenlik alarmları",
+      windowsAgent: "Windows ajanı", waitingConnection: "Bağlantı bekleniyor", logout: "Oturumu kapat",
+      workspaceTitle: "Çalışma alanı", phoneQr: "Telefon QR", systemOverview: "SİSTEM GENEL BAKIŞI",
+      liveIntro: "Uygulama etkinliği ve kaynak kullanımını gerçek zamanlı takip edin.", totalCpu: "TOPLAM CPU",
+      applicationTotal: "Uygulama toplamı", totalRam: "TOPLAM RAM", systemUsed: "Sistem genelinde kullanılan",
+      downloadSpeed: "İNDİRME HIZI", uploadSpeed: "YÜKLEME HIZI", perSecond: "/ sn",
+      allApplications: "Tüm uygulamalar", live: "CANLI", cpuUsage: "CPU kullanımı",
+      last60Seconds: "Son 60 saniye", cpuChartLabel: "Son 60 saniyedeki CPU kullanımı",
+      networkTraffic: "Ağ trafiği", perSecondTransfer: "Saniyelik aktarım",
+      downloaded: "İndirilen", uploaded: "Yüklenen", networkChartLabel: "Son 60 saniyedeki ağ trafiği",
+      runningApplications: "Çalışan uygulamalar", applicationsShown: "uygulama gösteriliyor",
+      searchAppIp: "Uygulama veya IP ara…", application: "UYGULAMA", downloadedPerSecond: "İNDİRİLEN / SN",
+      uploadedPerSecond: "YÜKLENEN / SN", remoteIpAddresses: "UZAK IP ADRESLERİ", action: "İŞLEM",
+      noProcessData: "Henüz süreç verisi yok", agentConnectHint: "C++ ajanı bağlandığında canlı ölçümler burada görünür.",
+      historicalData: "GEÇMİŞ VERİLER", historyIntro: "Dakikalık kaynak ve ağ kullanım özetlerini inceleyin.",
+      applicationName: "Uygulama adı", from: "Başlangıç", to: "Bitiş", search: "Sorgula",
+      historyRetention: "Son 1000 kayıtla sınırlıdır · Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.",
+      showHidden: "Gizlenenleri göster", hideDisplayed: "Görüntülenenleri temizle", timeRange: "ZAMAN ARALIĞI",
+      averageCpu: "ORT. CPU", averageRam: "ORT. RAM", connectedIps: "BAĞLANILAN IP'LER",
+      noRecords: "Kayıt bulunamadı", tryOtherFilters: "Farklı bir uygulama veya zaman aralığı deneyin.",
+      threatView: "TEHDİT GÖRÜNÜMÜ", alertsIntro: "Kural motorunun tetiklediği uyarılar ve ilgili uygulamalar.",
+      refresh: "Yenile", shownSecurityEvents: "Gösterilen güvenlik olayı", alertHistory: "Alarm geçmişi",
+      alertRetention: "Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.",
+      localSecurityView: "Yerel güvenlik görünümü", lanAccess: "LAN ERİŞİMİ", connectPhone: "Telefonla bağlan",
+      qrInstructions: "Telefonu bu ağa bağlayın ve QR kodunu tarayın.", networkAddress: "Ağ adresi",
+      qrCodeAlt: "LAN bağlantı QR kodu", qrTrustNote: "İlk bağlantıda telefonda yerel CA sertifikasına güvenmeniz gerekebilir.",
+      close: "Kapat", connecting: "Bağlanıyor", connected: "Canlı", reconnecting: "Yeniden bağlanıyor",
+      agentActive: "Veri akışı aktif", agentWaiting: "Ajan bekleniyor", updatedAt: "Güncellendi {time}",
+      waitingData: "Veri bekleniyor", appCount: "{count} uygulama", unknownApp: "Bilinmeyen uygulama",
+      processCountSuffix: "{count} süreç", closeApp: "Uygulamayı kapat",
+      closeAppAria: "{app} uygulamasının {count} sürecini kapat",
+      confirmTerminate: "{app} uygulamasına ait listelenen {count} sürecin tamamı kapatılacak. Açık çalışmalar kaybolabilir.",
+      processCloseFailure: "{closed} süreç kapatıldı; {failed} süreç kapatılamadı. {error}",
+      processCloseGone: "{app}: {closed} süreç kapatıldı, {gone} süreç zaten çalışmıyordu.",
+      processCloseSuccess: "{app}: {closed} süreç kapatıldı.",
+      hiddenHistoryTitle: "Görüntülenen kayıt yok", noHistoryTitle: "Kayıt bulunamadı",
+      hiddenHistoryCopy: "Temizlenen kullanım geçmişi bu tarayıcıda gizli; veritabanındaki kayıtlar korunuyor.",
+      tryHistoryAgain: "Farklı bir uygulama veya zaman aralığı deneyin.", recordCount: "{count} kayıt",
+      defaultAlertTitle: "Güvenlik uyarısı", appLabel: "Uygulama", arrivalUnknown: "Geliş zamanı bilinmiyor",
+      arrivalAt: "Geliş zamanı: {time}", warning: "UYARI", hiddenAlertsTitle: "Görüntülenen uyarı yok",
+      noActiveAlerts: "Aktif alarm yok", hiddenAlertsCopy: "Temizlenen uyarılar bu tarayıcıda gizli; alarm geçmişinde saklanıyor.",
+      triggeredAlertsCopy: "Tetiklenen güvenlik uyarıları burada listelenir.", alertCount: "{count} alarm",
+      alertsStored: "UYARILAR KAYITLI", systemMonitored: "SİSTEM İZLENİYOR",
+      saveFailure: "Uyarılar temizlenemedi; tarayıcı depolama alanı kullanılamıyor.",
+      historySaveFailure: "Geçmiş temizlenemedi; tarayıcı depolama alanı kullanılamıyor.",
+      invalidCredentials: "Kullanıcı adı veya parola hatalı.", sessionExpired: "Oturumunuz sona erdi. Lütfen yeniden giriş yapın.",
+      serverUnavailable: "Sunucuya bağlanılamadı. Yeniden deneyin.",
+      metricParseFailure: "Canlı veri paketi okunamadı.",
+      hiddenAlertsToast: "Uyarılar bu tarayıcıda gizlendi; kayıtlar korunuyor.",
+      restoredAlertsToast: "Gizlenen uyarılar yeniden gösteriliyor.",
+      hiddenHistoryToast: "Kullanım geçmişi bu tarayıcıda gizlendi; kayıtlar korunuyor.",
+      restoredHistoryToast: "Gizlenen kullanım geçmişi yeniden gösteriliyor.",
+      unavailableStorage: "Tarayıcı depolama alanı kullanılamıyor.",
+      qrUnavailable: "Bu bilgisayarda kullanılabilir bir özel ağ adresi bulunamadı.",
+      qrLoadFailure: "Bağlantı QR kodu yüklenemedi.", qrAddressLabel: "{ip} üzerinden bağlan",
+      languageTitle: "Dil seçin", languageDescription: "Dashboard için bir dil seçin.",
+      chooseNetwork: "Ağ arayüzü seçin", languageName: "Türkçe",
+    },
+    en: {
+      securityCenter: "SYSTEM SECURITY CENTER", welcomeBack: "Welcome back",
+      loginIntro: "Sign in to access the live system overview.", username: "Username",
+      password: "Password", secureLogin: "Sign in securely", changeLanguage: "Language / Dil",
+      windowsMonitor: "WINDOWS MONITOR", home: "Sentinel home", workspace: "WORKSPACE", mainNavigation: "Main navigation",
+      liveMonitoring: "Live monitoring", usageHistory: "Usage history", securityAlerts: "Security alerts",
+      windowsAgent: "Windows agent", waitingConnection: "Waiting for connection", logout: "Sign out",
+      workspaceTitle: "Workspace", phoneQr: "Phone QR", systemOverview: "SYSTEM OVERVIEW",
+      liveIntro: "Track application activity and resource use in real time.", totalCpu: "TOTAL CPU",
+      applicationTotal: "Application total", totalRam: "TOTAL RAM", systemUsed: "Used across the system",
+      downloadSpeed: "DOWNLOAD SPEED", uploadSpeed: "UPLOAD SPEED", perSecond: "/ sec",
+      allApplications: "All applications", live: "LIVE", cpuUsage: "CPU usage",
+      last60Seconds: "Last 60 seconds", cpuChartLabel: "CPU usage over the last 60 seconds",
+      networkTraffic: "Network traffic", perSecondTransfer: "Transfer per second",
+      downloaded: "Downloaded", uploaded: "Uploaded", networkChartLabel: "Network traffic over the last 60 seconds",
+      runningApplications: "Running applications", applicationsShown: "applications shown",
+      searchAppIp: "Search application or IP…", application: "APPLICATION", downloadedPerSecond: "DOWNLOADED / SEC",
+      uploadedPerSecond: "UPLOADED / SEC", remoteIpAddresses: "REMOTE IP ADDRESSES", action: "ACTION",
+      noProcessData: "No process data yet", agentConnectHint: "Live metrics appear here when the C++ agent connects.",
+      historicalData: "HISTORICAL DATA", historyIntro: "Review minute-by-minute resource and network summaries.",
+      applicationName: "Application name", from: "From", to: "To", search: "Search",
+      historyRetention: "Limited to the latest 1,000 records · Clearing only hides entries in this browser; records are retained.",
+      showHidden: "Show hidden", hideDisplayed: "Hide displayed", timeRange: "TIME RANGE",
+      averageCpu: "AVG. CPU", averageRam: "AVG. RAM", connectedIps: "CONNECTED IPs",
+      noRecords: "No records found", tryOtherFilters: "Try another application or time range.",
+      threatView: "THREAT OVERVIEW", alertsIntro: "Rule-triggered alerts and the related applications.",
+      refresh: "Refresh", shownSecurityEvents: "Visible security events", alertHistory: "Alert history",
+      alertRetention: "Clearing only hides entries in this browser; records are retained.",
+      localSecurityView: "Local security overview", lanAccess: "LAN ACCESS", connectPhone: "Connect a phone",
+      qrInstructions: "Connect your phone to this network and scan the QR code.", networkAddress: "Network address",
+      qrCodeAlt: "LAN connection QR code", qrTrustNote: "Your phone may need to trust the local CA certificate before connecting.",
+      close: "Close", connecting: "Connecting", connected: "Live", reconnecting: "Reconnecting",
+      agentActive: "Data stream active", agentWaiting: "Waiting for agent", updatedAt: "Updated {time}",
+      waitingData: "Waiting for data", appCount: "{count} applications", unknownApp: "Unknown application",
+      processCountSuffix: "{count} processes", closeApp: "Close application",
+      closeAppAria: "Close {count} processes for {app}",
+      confirmTerminate: "All {count} listed processes for {app} will be closed. Unsaved work may be lost.",
+      processCloseFailure: "Closed {closed} processes; could not close {failed}. {error}",
+      processCloseGone: "{app}: closed {closed} processes; {gone} were already stopped.",
+      processCloseSuccess: "{app}: closed {closed} processes.",
+      hiddenHistoryTitle: "No visible records", noHistoryTitle: "No records found",
+      hiddenHistoryCopy: "Cleared history is hidden in this browser; database records are retained.",
+      tryHistoryAgain: "Try another application or time range.", recordCount: "{count} records",
+      defaultAlertTitle: "Security alert", appLabel: "Application", arrivalUnknown: "Arrival time unknown",
+      arrivalAt: "Arrived: {time}", warning: "WARNING", hiddenAlertsTitle: "No visible alerts",
+      noActiveAlerts: "No active alerts", hiddenAlertsCopy: "Cleared alerts are hidden in this browser; alert history is retained.",
+      triggeredAlertsCopy: "Triggered security alerts appear here.", alertCount: "{count} alerts",
+      alertsStored: "ALERTS RECORDED", systemMonitored: "SYSTEM MONITORED",
+      saveFailure: "Could not clear alerts; browser storage is unavailable.",
+      historySaveFailure: "Could not clear history; browser storage is unavailable.",
+      invalidCredentials: "Incorrect username or password.", sessionExpired: "Your session expired. Please sign in again.",
+      serverUnavailable: "Could not connect to the server. Try again.",
+      metricParseFailure: "Could not read a live data packet.",
+      hiddenAlertsToast: "Alerts hidden in this browser; records are retained.",
+      restoredAlertsToast: "Hidden alerts are visible again.",
+      hiddenHistoryToast: "Usage history hidden in this browser; records are retained.",
+      restoredHistoryToast: "Hidden usage history is visible again.",
+      unavailableStorage: "Browser storage is unavailable.",
+      qrUnavailable: "No usable private network address was found on this computer.",
+      qrLoadFailure: "Could not load the connection QR code.", qrAddressLabel: "Connect via {ip}",
+      languageTitle: "Choose your language", languageDescription: "Select the language for the dashboard.",
+      chooseNetwork: "Choose a network interface", languageName: "English",
+    },
+  };
+  let language = readSavedLanguage();
+  let languageSelected = Boolean(language);
   const chartHistory = { cpu: [], down: [], up: [] };
   const maxPoints = 60;
   let socket = null;
@@ -17,6 +148,8 @@
   let sortKey = "cpu_percent";
   let sortDirection = -1;
   let currentView = "live";
+  let connectionStatusKey = "connecting";
+  let agentStatusKey = "waitingConnection";
   let latestAlerts = [];
   let latestSummaries = [];
   let dismissedAlertKeys = readDismissedAlertKeys();
@@ -28,6 +161,132 @@
   const loginForm = $("#loginForm");
   const loginButton = $("#loginButton");
   const loginError = $("#loginError");
+
+  function readSavedLanguage() {
+    try {
+      const saved = window.localStorage.getItem(languageStorageKey);
+      return saved === "tr" || saved === "en" ? saved : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function locale() {
+    return language === "en" ? "en-US" : "tr-TR";
+  }
+
+  function t(key, values = {}) {
+    let message = messages[language || "tr"][key] || messages.tr[key] || key;
+    for (const [name, value] of Object.entries(values)) {
+      message = message.replaceAll(`{${name}}`, String(value));
+    }
+    return message;
+  }
+
+  function applyLanguage() {
+    if (!language) return;
+    document.documentElement.lang = language;
+    document.title = `Sentinel | ${language === "en" ? "System Monitor" : "Sistem İzleme"}`;
+    document.querySelectorAll("[data-i18n]").forEach((element) => {
+      element.textContent = t(element.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
+      element.placeholder = t(element.dataset.i18nPlaceholder);
+    });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+      element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel));
+    });
+    document.querySelectorAll("[data-i18n-alt]").forEach((element) => {
+      element.alt = t(element.dataset.i18nAlt);
+    });
+    $("#languageButton").textContent = language.toUpperCase();
+    $("#languageButton").title = t("changeLanguage");
+    $("#languageButton").setAttribute("aria-label", t("changeLanguage"));
+    $("#qrButton").title = t("phoneQr");
+    $("#connectionText").textContent = t(connectionStatusKey);
+    $("#agentStatusText").textContent = t(agentStatusKey);
+    $("#pageTitle").textContent = currentView === "live"
+      ? t("liveMonitoring")
+      : currentView === "history" ? t("usageHistory") : t("securityAlerts");
+    if (!appView.hidden) {
+      switchView(currentView);
+      renderLive();
+      renderHistory(latestSummaries);
+      renderAlerts(latestAlerts);
+    }
+  }
+
+  function openLanguagePicker() {
+    $("#closeLanguage").hidden = !languageSelected;
+    $("#languageView").hidden = false;
+  }
+
+  async function openConnectDialog() {
+    const dialog = $("#connectDialog");
+    const addressSelect = $("#connectAddress");
+    const error = $("#connectError");
+    addressSelect.replaceChildren();
+    addressSelect.disabled = true;
+    $("#connectQrWrap").hidden = true;
+    $("#connectLink").hidden = true;
+    error.hidden = true;
+    dialog.showModal();
+
+    try {
+      const result = await requestJSON("/api/connect-info");
+      const addresses = Array.isArray(result.addresses) ? result.addresses : [];
+      if (!addresses.length) throw new Error(t("qrUnavailable"));
+      for (const address of addresses) {
+        const option = document.createElement("option");
+        option.value = address.ip;
+        option.textContent = t("qrAddressLabel", { ip: address.ip });
+        option.dataset.url = address.url;
+        addressSelect.append(option);
+      }
+      addressSelect.disabled = false;
+      updateConnectQr();
+    } catch (requestError) {
+      error.textContent = requestError.message;
+      error.hidden = false;
+    }
+  }
+
+  function updateConnectQr() {
+    const addressSelect = $("#connectAddress");
+    const selected = addressSelect.selectedOptions[0];
+    if (!selected) return;
+    const link = $("#connectLink");
+    link.href = selected.dataset.url;
+    link.textContent = selected.dataset.url;
+    link.hidden = false;
+    const image = $("#connectQr");
+    image.onload = () => {
+      $("#connectQrWrap").hidden = false;
+      $("#connectError").hidden = true;
+    };
+    image.onerror = () => {
+      $("#connectQrWrap").hidden = true;
+      $("#connectError").textContent = t("qrLoadFailure");
+      $("#connectError").hidden = false;
+    };
+    image.src = `/api/connect-qr?ip=${encodeURIComponent(selected.value)}`;
+  }
+
+  function chooseLanguage(nextLanguage) {
+    language = nextLanguage;
+    languageSelected = true;
+    try {
+      window.localStorage.setItem(languageStorageKey, language);
+    } catch (_) {
+      showToast(t("unavailableStorage"));
+    }
+    applyLanguage();
+    $("#languageView").hidden = true;
+    if (loginView.hidden && appView.hidden) {
+      loginView.hidden = false;
+      checkSession();
+    }
+  }
 
   function showToast(message) {
     const toast = $("#toast");
@@ -59,7 +318,7 @@
       return true;
     } catch (error) {
       console.error("Could not save dismissed alerts to browser storage:", error);
-      showToast("Uyarılar temizlenemedi; tarayıcı depolama alanı kullanılamıyor.");
+      showToast(t("saveFailure"));
       return false;
     }
   }
@@ -86,7 +345,7 @@
       return true;
     } catch (error) {
       console.error("Could not save dismissed history to browser storage:", error);
-      showToast("Geçmiş temizlenemedi; tarayıcı depolama alanı kullanılamıyor.");
+      showToast(t("historySaveFailure"));
       return false;
     }
   }
@@ -127,7 +386,7 @@
       ...options,
     });
     if (response.status === 401) {
-      showLogin("Oturumunuz sona erdi. Lütfen yeniden giriş yapın.");
+      showLogin(t("sessionExpired"));
       throw new Error("Oturum gerekli");
     }
     if (!response.ok) {
@@ -164,7 +423,7 @@
       showDashboard();
     } catch (error) {
       loginError.textContent = error.message === "Oturum gerekli"
-        ? "Kullanıcı adı veya parola hatalı."
+        ? t("invalidCredentials")
         : error.message;
       loginError.hidden = false;
     } finally {
@@ -190,8 +449,12 @@
       await requestJSON("/api/history?limit=1");
       showDashboard();
     } catch (error) {
+      if (error.message === "Oturum gerekli") {
+        showLogin();
+        return;
+      }
       if (error.message !== "Oturum gerekli") {
-        loginError.textContent = "Sunucuya bağlanılamadı. Yeniden deneyin.";
+        loginError.textContent = t("serverUnavailable");
         loginError.hidden = false;
       }
       showLogin(loginError.textContent);
@@ -201,13 +464,12 @@
   function openWebSocket() {
     window.clearTimeout(reconnectTimer);
     if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-    setConnection(false, "Bağlanıyor");
+    setConnection(false, "connecting", "waitingConnection");
     const websocketProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(`${websocketProtocol}//${window.location.host}/ws`);
     socket.addEventListener("open", () => {
       reconnectDelay = 1000;
-      setConnection(true, "Canlı");
-      $("#agentStatusText").textContent = "Veri akışı aktif";
+      setConnection(true, "connected", "agentActive");
       $("#agentStatusDot").classList.remove("status-dot-muted", "status-dot-warning");
     });
     socket.addEventListener("message", (event) => {
@@ -221,13 +483,12 @@
           liveMetricLastSeen.set(metric.pid, Date.now());
         }
       } catch (_) {
-        showToast("Canlı veri paketi okunamadı.");
+        showToast(t("metricParseFailure"));
       }
     });
     socket.addEventListener("error", () => socket.close());
     socket.addEventListener("close", () => {
-      setConnection(false, "Yeniden bağlanıyor");
-      $("#agentStatusText").textContent = "Ajan bekleniyor";
+      setConnection(false, "reconnecting", "agentWaiting");
       $("#agentStatusDot").classList.add("status-dot-muted");
       if (!appView.hidden) {
         reconnectTimer = window.setTimeout(openWebSocket, reconnectDelay);
@@ -243,8 +504,11 @@
     renderLive();
   }
 
-  function setConnection(connected, text) {
-    $("#connectionText").textContent = text;
+  function setConnection(connected, statusKey, agentKey) {
+    connectionStatusKey = statusKey;
+    agentStatusKey = agentKey;
+    $("#connectionText").textContent = t(connectionStatusKey);
+    $("#agentStatusText").textContent = t(agentStatusKey);
     $("#connectionDot").classList.toggle("status-dot-muted", !connected);
     $("#agentStatusDot").classList.toggle("status-dot-muted", !connected);
   }
@@ -263,7 +527,7 @@
 
   function prettyNumber(value, digits = 1) {
     const number = Number(value);
-    return Number.isFinite(number) ? number.toLocaleString("tr-TR", { maximumFractionDigits: digits }) : "0";
+    return Number.isFinite(number) ? number.toLocaleString(locale(), { maximumFractionDigits: digits }) : "0";
   }
 
   function calculateTotals() {
@@ -298,7 +562,7 @@
     $("#totalCpu").textContent = prettyNumber(totals.cpu, 1);
     $("#totalRam").textContent = prettyNumber(totals.ram, 0);
     $("#ramGb").textContent = `${prettyNumber(totals.ram / 1024, 2)} GiB`;
-    $("#processCount").textContent = `${groupProcessMetrics(totals.metrics).length} uygulama`;
+    $("#processCount").textContent = t("appCount", { count: groupProcessMetrics(totals.metrics).length });
 
     const down = prettyBytes(totals.down, true).split(" ");
     const up = prettyBytes(totals.up, true).split(" ");
@@ -322,9 +586,9 @@
 
     renderProcessTable(totals.metrics);
     $("#lastUpdated").textContent = totals.metrics.length
-      ? `Güncellendi ${new Date().toLocaleTimeString("tr-TR")}`
-      : "Veri bekleniyor";
-    $("#clock").textContent = new Date().toLocaleTimeString("tr-TR");
+      ? t("updatedAt", { time: new Date().toLocaleTimeString(locale()) })
+      : t("waitingData");
+    $("#clock").textContent = new Date().toLocaleTimeString(locale());
   }
 
   function drawChart(canvas, series, unit, forcedMax) {
@@ -398,16 +662,16 @@
     context.textAlign = "left";
     context.textBaseline = "bottom";
     context.fillStyle = "#5e6d84";
-    context.fillText("60 sn önce", padding.left, height - 2);
+    context.fillText(language === "en" ? "60 sec ago" : "60 sn önce", padding.left, height - 2);
     context.textAlign = "right";
-    context.fillText("şimdi", width - padding.right, height - 2);
+    context.fillText(language === "en" ? "now" : "şimdi", width - padding.right, height - 2);
   }
 
   function renderProcessTable(metrics) {
-    const query = $("#processSearch").value.trim().toLocaleLowerCase("tr-TR");
+    const query = $("#processSearch").value.trim().toLocaleLowerCase(locale());
     const filtered = groupProcessMetrics(metrics).filter((group) => {
       const processIds = group.processes.map((process) => process.pid).join(" ");
-      const searchText = `${group.app_name} ${processIds} ${group.remote_ips.join(" ")}`.toLocaleLowerCase("tr-TR");
+      const searchText = `${group.app_name} ${processIds} ${group.remote_ips.join(" ")}`.toLocaleLowerCase(locale());
       return searchText.includes(query);
     });
     filtered.sort((left, right) => compareMetrics(left, right, sortKey) * sortDirection);
@@ -423,9 +687,9 @@
       avatar.className = "app-avatar";
       avatar.textContent = String(group.app_name || "?").slice(0, 1).toUpperCase();
       const appName = document.createElement("span");
-      appName.textContent = group.app_name || "Bilinmeyen uygulama";
+      appName.textContent = group.app_name || t("unknownApp");
       if (group.processes.length > 1) {
-        appName.textContent += ` (${group.processes.length} süreç)`;
+        appName.textContent += ` (${t("processCountSuffix", { count: group.processes.length })})`;
       }
       app.append(avatar, appName);
       appCell.append(app);
@@ -470,9 +734,9 @@
         terminateButton.className = "terminate-button";
         terminateButton.type = "button";
         terminateButton.dataset.terminateApp = group.app_name;
-        terminateButton.disabled = terminatingApps.has(group.app_name.toLocaleLowerCase("tr-TR"));
-        terminateButton.textContent = "Uygulamayı kapat";
-        terminateButton.setAttribute("aria-label", `${group.app_name} uygulamasının ${group.processes.length} sürecini kapat`);
+        terminateButton.disabled = terminatingApps.has(group.app_name.toLocaleLowerCase(locale()));
+        terminateButton.textContent = t("closeApp");
+        terminateButton.setAttribute("aria-label", t("closeAppAria", { app: group.app_name, count: group.processes.length }));
         actions.append(terminateButton);
         actionCell.append(actions);
         row.append(actionCell);
@@ -521,7 +785,7 @@
   }
 
   function compareMetrics(left, right, key) {
-    if (key === "app_name") return String(left.app_name).localeCompare(String(right.app_name), "tr-TR");
+    if (key === "app_name") return String(left.app_name).localeCompare(String(right.app_name), locale());
     const a = Number(left[key]) || 0;
     const b = Number(right[key]) || 0;
     return a - b;
@@ -539,12 +803,12 @@
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest("button[data-terminate-app]");
     if (!button) return;
-    const appName = button.dataset.terminateApp || "Uygulama";
-    const appKey = appName.toLocaleLowerCase("tr-TR");
+    const appName = button.dataset.terminateApp || t("appLabel");
+    const appKey = appName.toLocaleLowerCase(locale());
     const processes = Array.from(liveMetrics.values()).filter((process) =>
-      String(process.app_name || "Bilinmeyen uygulama").trim().toLocaleLowerCase("tr-TR") === appKey);
+      String(process.app_name || t("unknownApp")).trim().toLocaleLowerCase(locale()) === appKey);
     if (!processes.length || !processTerminationEnabled || terminatingApps.has(appKey)) return;
-    if (!window.confirm(`${appName} uygulamasına ait listelenen ${processes.length} sürecin tamamı kapatılacak. Açık çalışmalar kaybolabilir.`)) {
+    if (!window.confirm(t("confirmTerminate", { app: appName, count: processes.length }))) {
       return;
     }
 
@@ -581,11 +845,11 @@
       }
       renderLive();
       if (failures.length) {
-        showToast(`${closed} süreç kapatıldı; ${failures.length} süreç kapatılamadı. ${failures[0].message}`);
+        showToast(t("processCloseFailure", { closed, failed: failures.length, error: failures[0].message }));
       } else if (gone) {
-        showToast(`${appName}: ${closed} süreç kapatıldı, ${gone} süreç zaten çalışmıyordu.`);
+        showToast(t("processCloseGone", { app: appName, closed, gone }));
       } else {
-        showToast(`${appName}: ${closed} süreç kapatıldı.`);
+        showToast(t("processCloseSuccess", { app: appName, closed }));
       }
     } finally {
       terminatingApps.delete(appKey);
@@ -607,6 +871,20 @@
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.addEventListener("click", () => switchView(button.dataset.view));
   });
+  document.querySelectorAll("[data-select-language]").forEach((button) => {
+    button.addEventListener("click", () => chooseLanguage(button.dataset.selectLanguage));
+  });
+  $("#languageButton").addEventListener("click", openLanguagePicker);
+  $("#loginLanguageButton").addEventListener("click", openLanguagePicker);
+  $("#qrButton").addEventListener("click", openConnectDialog);
+  $("#connectAddress").addEventListener("change", updateConnectQr);
+  $("#closeConnectDialog").addEventListener("click", () => $("#connectDialog").close());
+  $("#connectDialog").addEventListener("click", (event) => {
+    if (event.target === $("#connectDialog")) $("#connectDialog").close();
+  });
+  $("#closeLanguage").addEventListener("click", () => {
+    $("#languageView").hidden = true;
+  });
 
   function switchView(view) {
     currentView = view;
@@ -616,7 +894,7 @@
     $("#livePanel").hidden = view !== "live";
     $("#historyPanel").hidden = view !== "history";
     $("#alertsPanel").hidden = view !== "alerts";
-    $("#pageTitle").textContent = view === "live" ? "Canlı izleme" : view === "history" ? "Geçmiş kullanım" : "Güvenlik alarmları";
+    $("#pageTitle").textContent = view === "live" ? t("liveMonitoring") : view === "history" ? t("usageHistory") : t("securityAlerts");
     if (view === "history") loadHistory().catch((error) => showToast(error.message));
     if (view === "alerts") loadHistory().catch((error) => showToast(error.message));
   }
@@ -650,8 +928,8 @@
       const row = document.createElement("tr");
       const start = new Date(summary.window_start);
       const end = new Date(summary.window_end);
-      appendCell(row, `${start.toLocaleString("tr-TR")} – ${end.toLocaleTimeString("tr-TR")}`);
-      appendCell(row, summary.app_name || "Bilinmeyen uygulama");
+      appendCell(row, `${start.toLocaleString(locale())} – ${end.toLocaleTimeString(locale())}`);
+      appendCell(row, summary.app_name || t("unknownApp"));
       appendCell(row, summary.pid, "pid-cell");
       appendCell(row, `${prettyNumber(summary.avg_cpu_percent, 1)}%`, "cpu-cell");
       appendCell(row, `${prettyNumber(summary.avg_ram_mb, 1)} MiB`);
@@ -662,11 +940,11 @@
     }
     $("#emptyHistory").hidden = visibleSummaries.length !== 0;
     $("#emptyHistory").querySelector("strong").textContent =
-      hiddenCount > 0 ? "Görüntülenen kayıt yok" : "Kayıt bulunamadı";
+      hiddenCount > 0 ? t("hiddenHistoryTitle") : t("noHistoryTitle");
     $("#emptyHistory").querySelector("span:last-child").textContent = hiddenCount > 0
-      ? "Temizlenen kullanım geçmişi bu tarayıcıda gizli; veritabanındaki kayıtlar korunuyor."
-      : "Farklı bir uygulama veya zaman aralığı deneyin.";
-    $("#historyCount").textContent = `${visibleSummaries.length} kayıt`;
+      ? t("hiddenHistoryCopy")
+      : t("tryHistoryAgain");
+    $("#historyCount").textContent = t("recordCount", { count: visibleSummaries.length });
     $("#clearHistory").disabled = visibleSummaries.length === 0;
     $("#restoreDismissedHistory").hidden = hiddenCount === 0;
   }
@@ -684,20 +962,20 @@
       symbol.textContent = "!";
       const content = document.createElement("div");
       const title = document.createElement("h3");
-      title.textContent = alert.title || "Güvenlik uyarısı";
+      title.textContent = alert.title || t("defaultAlertTitle");
       const message = document.createElement("p");
       message.textContent = alert.message || "";
       const meta = document.createElement("div");
       meta.className = "alert-meta";
       const application = document.createElement("span");
-      application.textContent = `${alert.app_name || "Uygulama"} · PID ${alert.pid}`;
+      application.textContent = `${alert.app_name || t("appLabel")} · PID ${alert.pid}`;
       const created = document.createElement("time");
       created.className = "alert-time";
       created.dateTime = alert.created_at;
       const createdAt = new Date(alert.created_at);
       created.textContent = Number.isNaN(createdAt.getTime())
-        ? "Geliş zamanı bilinmiyor"
-        : `Geliş zamanı: ${createdAt.toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "medium" })}`;
+        ? t("arrivalUnknown")
+        : t("arrivalAt", { time: createdAt.toLocaleString(locale(), { dateStyle: "short", timeStyle: "medium" }) });
       meta.append(application, created);
       if (alert.remote_ips && alert.remote_ips.length) {
         const addresses = document.createElement("span");
@@ -707,17 +985,17 @@
       content.append(title, message, meta);
       const rule = document.createElement("span");
       rule.className = "alert-rule";
-      rule.textContent = alert.rule || alert.severity || "UYARI";
+      rule.textContent = alert.rule || alert.severity || t("warning");
       item.append(symbol, content, rule);
       list.append(item);
     }
     $("#emptyAlerts").hidden = visibleAlerts.length !== 0;
-    $("#emptyAlertsTitle").textContent = hiddenCount > 0 ? "Görüntülenen uyarı yok" : "Aktif alarm yok";
+    $("#emptyAlertsTitle").textContent = hiddenCount > 0 ? t("hiddenAlertsTitle") : t("noActiveAlerts");
     $("#emptyAlertsCopy").textContent = hiddenCount > 0
-      ? "Temizlenen uyarılar bu tarayıcıda gizli; alarm geçmişinde saklanıyor."
-      : "Tetiklenen güvenlik uyarıları burada listelenir.";
-    $("#alertTotal").textContent = `${visibleAlerts.length} alarm`;
-    $("#alertHealth").textContent = visibleAlerts.length ? "UYARILAR KAYITLI" : "SİSTEM İZLENİYOR";
+      ? t("hiddenAlertsCopy")
+      : t("triggeredAlertsCopy");
+    $("#alertTotal").textContent = t("alertCount", { count: visibleAlerts.length });
+    $("#alertHealth").textContent = visibleAlerts.length ? t("alertsStored") : t("systemMonitored");
     $("#alertNavCount").textContent = String(visibleAlerts.length);
     $("#alertNavCount").hidden = visibleAlerts.length === 0;
     $("#clearAlerts").disabled = visibleAlerts.length === 0;
@@ -729,13 +1007,13 @@
     for (const alert of latestAlerts) keys.add(alertKey(alert));
     if (saveDismissedAlertKeys(keys)) {
       renderAlerts(latestAlerts);
-      showToast("Uyarılar bu tarayıcıda gizlendi; kayıtlar korunuyor.");
+      showToast(t("hiddenAlertsToast"));
     }
   });
   $("#restoreDismissedAlerts").addEventListener("click", () => {
     if (saveDismissedAlertKeys(new Set())) {
       renderAlerts(latestAlerts);
-      showToast("Gizlenen uyarılar yeniden gösteriliyor.");
+      showToast(t("restoredAlertsToast"));
     }
   });
 
@@ -744,13 +1022,13 @@
     for (const summary of latestSummaries) keys.add(summaryKey(summary));
     if (saveDismissedHistoryKeys(keys)) {
       renderHistory(latestSummaries);
-      showToast("Kullanım geçmişi bu tarayıcıda gizlendi; kayıtlar korunuyor.");
+      showToast(t("hiddenHistoryToast"));
     }
   });
   $("#restoreDismissedHistory").addEventListener("click", () => {
     if (saveDismissedHistoryKeys(new Set())) {
       renderHistory(latestSummaries);
-      showToast("Gizlenen kullanım geçmişi yeniden gösteriliyor.");
+      showToast(t("restoredHistoryToast"));
     }
   });
 
@@ -774,8 +1052,15 @@
     }
   }, 30000);
   window.setInterval(() => {
-    $("#clock").textContent = new Date().toLocaleTimeString("tr-TR");
+    $("#clock").textContent = new Date().toLocaleTimeString(locale());
   }, 1000);
 
-  checkSession();
+  if (languageSelected) {
+    $("#languageView").hidden = true;
+    loginView.hidden = false;
+    applyLanguage();
+    checkSession();
+  } else {
+    loginView.hidden = true;
+  }
 })();

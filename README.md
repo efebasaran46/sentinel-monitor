@@ -21,6 +21,7 @@ The Go service and C++ agent run separately; the JSON format exchanged between t
 - Windows 10/11 and Windows SDK
 - CMake 3.20+
 - Go 1.22+
+- Python 3 and `cryptography` only when using the `.py` certificate-setup fallback (`py -3 -m pip install cryptography`)
 - Visual Studio C++ Build Tools or MinGW-w64 to compile the C++ agent
 
 ## Running the Application
@@ -43,9 +44,22 @@ go test ./...
 go build ./cmd/monitor
 ```
 
-By default, the service listens over plain HTTP on `0.0.0.0:8080` and stores its SQLite database in `monitor.db` in the working directory. Open `http://localhost:8080` locally or `http://<computer-IP-address>:8080` from another device. The C++ agent sends metrics over HTTP to a separate listener bound only to `127.0.0.1:8081`.
+`starter.ps1` searches its own folder and subfolders for `monitor.exe`, `cpp-agent.exe`, and the certificate setup tool. It prefers `sertificate\dist\setup_local_https.exe`; if that is absent, it runs `setup_local_https.py` and requires Python 3 with `cryptography`. The setup creates a local CA under `%LOCALAPPDATA%\KasaLocalCA`, adds it to the current Windows user's trusted root store, and creates the server certificate and key under `sertificate\certs`. The certificate covers `localhost`, the computer name, and current local IP addresses. Open `https://localhost:8080` locally or `https://<computer-IP-address>:8080` from another device.
 
-**Security warning:** HTTP does not encrypt login credentials, session cookies, or monitoring data. Use this service only on a trusted private network, restrict port 8080 with Windows Firewall, and never expose it to the public internet or forward the port from a router.
+On first visit, choose Türkçe or English. The dashboard remembers the choice in that browser; use the language control in the top bar to change it later. After signing in, select **Phone QR**, choose the computer's LAN address, and scan the QR code with a phone on the same network. The code is generated locally by the Go service and opens the HTTPS dashboard directly.
+
+The host Windows user trusts this CA automatically after setup. To avoid certificate warnings on a phone or another computer, import `%LOCALAPPDATA%\KasaLocalCA\root.cer` into that device's trusted root store. Never share `root-key.pem`; it is the CA's private signing key. The generated server files are ignored by Git.
+
+To use your own trusted certificate, set both paths before starting the launcher; this skips Python certificate setup:
+
+```powershell
+$env:MONITOR_TLS_CERT_FILE = "C:\certs\monitor.crt"
+$env:MONITOR_TLS_KEY_FILE = "C:\certs\monitor.key"
+```
+
+The two variables must both be set, and the certificate must be valid for the hostname/IP. The C++ agent sends metrics over HTTP to a separate listener bound only to `127.0.0.1:8081`.
+
+**Security warning:** The generated CA is trusted only by the current Windows user; other clients need its public `root.cer` installed separately. Restrict port 8080 with Windows Firewall, and never expose it to the public internet or forward the port from a router.
 
 ### 2. Build the C++ agent and start both services
 
@@ -75,7 +89,7 @@ Dashboard termination requests pass through the Go service before reaching the C
 
 ### 3. Connect from a phone or another LAN device
 
-Find your computer's private network IP address (`ipconfig`) and open `http://<computer-IP-address>:8080` in a browser. If Windows Firewall blocks incoming TCP connections on port 8080, you can add an allow rule in an elevated PowerShell window, restricted to trusted private networks:
+Connect the phone to the same Wi-Fi/LAN, sign in to the dashboard, and scan the QR code from **Phone QR**. Import `%LOCALAPPDATA%\KasaLocalCA\root.cer` into the phone's trusted certificate store first if it does not trust the HTTPS connection. If Windows Firewall blocks incoming TCP connections on port 8080, add an allow rule in an elevated PowerShell window restricted to trusted private networks:
 
 ```powershell
 New-NetFirewallRule -DisplayName "Suspicious Activity Monitor" `
@@ -85,10 +99,10 @@ New-NetFirewallRule -DisplayName "Suspicious Activity Monitor" `
 ## Services and Features
 
 - **C++ agent (`cpp-agent`)**: Checks for administrator privileges; collects per-process CPU/RAM usage and active remote IP/port information; counts network bytes by PID using Kernel-Network ETW; sends metrics to the Go service using WinHTTP; displays desktop alerts; and handles token-protected, identity-checked process termination requests on loopback.
-- **Go service (`go-service`)**: Serves the authenticated dashboard over HTTP; accepts local agent metrics on `127.0.0.1:8081`; distributes live updates over WebSocket; applies threshold and anomaly rules; stores per-minute SQLite summaries and real-time alert records; and provides process-control and history APIs.
+- **Go service (`go-service`)**: Serves the authenticated dashboard over HTTPS; accepts local agent metrics over HTTP on `127.0.0.1:8081`; distributes live updates over WebSocket; applies threshold and anomaly rules; stores per-minute SQLite summaries and real-time alert records; and provides process-control and history APIs.
 - **Embedded web dashboard**: HTML, CSS, and JavaScript are embedded in the Go binary using `go:embed`; Node.js or an external web server is not required. The dashboard provides live CPU/RAM/network views, process search and sorting, historical usage, and alert panels.
 
-The dashboard and APIs are served over HTTP. The separate metrics listener is bound only to loopback. `/api/history`, `/api/capabilities`, process-control APIs, and `/ws` require authentication. Summaries are written to SQLite every minute, while live metrics are not saved to disk.
+The dashboard and APIs are served over HTTPS. The separate HTTP metrics listener is bound only to loopback. `/api/history`, `/api/capabilities`, process-control APIs, and `/ws` require authentication. Summaries are written to SQLite every minute, while live metrics are not saved to disk.
 
 The live-process table's **Close application** button requests termination of
 all currently listed PIDs grouped under the selected application name, after
@@ -103,7 +117,9 @@ Go service environment variables:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MONITOR_ADDR` | `0.0.0.0:8080` | HTTP listen address |
+| `MONITOR_ADDR` | `0.0.0.0:8080` | Dashboard listen address |
+| `MONITOR_TLS_CERT_FILE` | `../sertificate/certs/localhost.crt` | Optional certificate path override |
+| `MONITOR_TLS_KEY_FILE` | `../sertificate/certs/localhost-key.pem` | Optional private key path override |
 | `MONITOR_DB_PATH` | `monitor.db` | SQLite database file |
 | `MONITOR_USERNAME` | Required | Login username |
 | `MONITOR_PASSWORD` | Required | Password of at least 12 characters |

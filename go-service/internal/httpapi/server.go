@@ -46,6 +46,7 @@ type Options struct {
 	ProcessControlURL string
 	AgentToken        string
 	HistoryRetention  time.Duration
+	ConnectPort       string
 	SecureCookie      bool
 	Logger            *log.Logger
 }
@@ -59,6 +60,7 @@ type Server struct {
 	controlURL       string
 	agentToken       string
 	historyRetention time.Duration
+	connectPort      string
 	secureCookie     bool
 	logger           *log.Logger
 	alertClient      *http.Client
@@ -86,6 +88,9 @@ func New(database *store.Store, processAggregator *aggregator.Aggregator,
 	if options.Logger == nil {
 		options.Logger = log.New(io.Discard, "", 0)
 	}
+	if options.ConnectPort == "" {
+		options.ConnectPort = "8080"
+	}
 	return &Server{
 		store:            database,
 		aggregator:       processAggregator,
@@ -95,6 +100,7 @@ func New(database *store.Store, processAggregator *aggregator.Aggregator,
 		controlURL:       options.ProcessControlURL,
 		agentToken:       options.AgentToken,
 		historyRetention: options.HistoryRetention,
+		connectPort:      options.ConnectPort,
 		secureCookie:     options.SecureCookie,
 		logger:           options.Logger,
 		alertClient: &http.Client{
@@ -117,6 +123,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/metrics", s.receiveMetric)
 	mux.HandleFunc("/api/history", s.history)
 	mux.HandleFunc("/api/capabilities", s.capabilities)
+	mux.HandleFunc("/api/connect-info", s.connectInfo)
+	mux.HandleFunc("/api/connect-qr", s.connectQRCode)
 	mux.HandleFunc("/api/processes/terminate", s.terminateProcess)
 	mux.HandleFunc("/ws", s.webSocket)
 	mux.HandleFunc("/healthz", s.health)

@@ -22,6 +22,7 @@ yasakli hedef denetimi icin `remote_endpoints` IP/port listesi de bulunur.
 - Windows 10/11 ve Windows SDK
 - CMake 3.20+
 - Go 1.22+
+- Yalnizca `.py` sertifika kurulum geri donus yolunda Python 3 ve `cryptography` (`py -3 -m pip install cryptography`)
 - C++ ajanini derlemek icin Visual Studio C++ Build Tools veya MinGW-w64
 
 ## Calistirma
@@ -46,14 +47,43 @@ go test ./...
 go build ./cmd/monitor
 ```
 
-Servis varsayilan olarak duz HTTP ile `0.0.0.0:8080` adresinde dinler ve SQLite
-veritabanini calisma dizinindeki `monitor.db` dosyasinda tutar. Yerel erisim icin
-`http://localhost:8080`, baska bir cihazdan erisim icin
-`http://<bilgisayar-IP-adresi>:8080` adresini acin. C++ ajan metrikleri
-yalnizca loopback uzerinde dinleyen `127.0.0.1:8081` adresine HTTP ile gonderir.
+`starter.ps1`, kendi klasorunde ve alt klasorlerinde `monitor.exe`,
+`cpp-agent.exe` ve sertifika kurulum aracini arar. Once
+`sertificate\dist\setup_local_https.exe` dosyasini kullanir; yoksa
+`setup_local_https.py` betigine doner ve Python 3 ile `cryptography` gerektirir.
+Kurulum yerel CA'yi `%LOCALAPPDATA%\KasaLocalCA` altinda olusturup mevcut Windows
+kullanicisinin guvenilir kok sertifika deposuna ekler; sunucu sertifikasi ve
+anahtari `sertificate\certs` altinda olusturulur. Sertifika `localhost`,
+bilgisayar adi ve o anki yerel IP adreslerini kapsar. Yerel erisim icin
+`https://localhost:8080`, baska cihazdan erisim icin
+`https://<bilgisayar-IP-adresi>:8080` adresini acin.
 
-**Guvenlik uyarisi:** HTTP; giris bilgilerini, oturum cerezlerini ve izleme
-verilerini sifrelemez. Servisi yalnizca guvenilir ozel agda kullanin, 8080
+Ilk ziyarette Turkce veya English dilini secin; secim tarayicida saklanir.
+Dili daha sonra ust cubuktaki dil dugmesinden degistirebilirsiniz. Giris
+yaptiktan sonra **Telefon QR** dugmesine basin, bilgisayarin LAN adresini secin
+ve ayni agridaki telefonla QR kodunu tarayin. QR kod Go servisi tarafindan yerel
+uretilir ve HTTPS panelini acar.
+
+Bu Windows kullanicisi CA'ye otomatik guvenir. Telefon veya baska bilgisayarda
+sertifika uyarisini kaldirmak icin `%LOCALAPPDATA%\KasaLocalCA\root.cer`
+dosyasini o cihazin guvenilir kok deposuna ekleyin. CA'nin ozel anahtari olan
+`root-key.pem` dosyasini paylasmayin. Sunucu sertifikasi/anahtari Git tarafindan
+yok sayilir.
+
+Kendi guvenilir sertifikanizi kullanmak icin launcher'dan once iki dosya yolunu
+da ayarlayin; bu durumda Python sertifika kurulumu atlanir:
+
+```powershell
+$env:MONITOR_TLS_CERT_FILE = "C:\certs\monitor.crt"
+$env:MONITOR_TLS_KEY_FILE = "C:\certs\monitor.key"
+```
+
+Iki degisken de birlikte ayarlanmali; sertifika hostname/IP ile eslesmelidir.
+C++ ajan metrikleri yalnizca loopback uzerinde
+dinleyen `127.0.0.1:8081` adresine HTTP ile gondermeye devam eder.
+
+**Guvenlik uyarisi:** Olusturulan CA yalnizca mevcut Windows kullanicisinda
+guvenilirdir; diger istemcilerde `root.cer` dosyasi ayri eklenmelidir. 8080
 portunu Windows Guvenlik Duvari ile sinirlayin ve internete acmayin/yonlendirici
 uzerinden port yonlendirmesi yapmayin.
 
@@ -109,9 +139,11 @@ ekran goruntulerine koymayin.
 
 ### 3. Telefon veya baska bir LAN cihazindan erisim
 
-Bilgisayarin ozel ag IP adresini bulun (`ipconfig`) ve tarayicida
-`http://<bilgisayar-IP-adresi>:8080` adresine gidin. Windows Guvenlik Duvari
-gelen TCP 8080 erisimini engelliyorsa, yalnizca guvenilir ozel ag icin yonetici
+Telefonu bilgisayarla ayni Wi-Fi/LAN'a baglayin, panele giris yapin ve
+**Telefon QR** dugmesini tarayin. Telefon HTTPS sertifikasina guvenmiyorsa
+`%LOCALAPPDATA%\KasaLocalCA\root.cer` dosyasini telefonun guvenilir sertifika
+deposuna ekleyin. Windows Guvenlik Duvari gelen TCP 8080 erisimini engelliyorsa,
+yalnizca guvenilir ozel ag icin yonetici
 PowerShell'de izin ekleyebilirsiniz:
 
 ```powershell
@@ -125,7 +157,7 @@ New-NetFirewallRule -DisplayName "Supheli Aktivite Araci" `
   uzak IP/port toplama; Kernel-Network ETW ile PID bazinda ag byte sayimi; WinHTTP
   ile Go servisine metrik gonderimi; masaustu uyarilari ve loopback'te token
   korumali surec kapatma.
-- **Go servisi (`go-service`)**: HTTP paneli; loopback `127.0.0.1:8081` metrik
+- **Go servisi (`go-service`)**: HTTPS paneli; HTTP loopback `127.0.0.1:8081` metrik
   alicisi; canli WebSocket
   dagitimi; esik/anomali kurallari; dakikalik SQLite ozetleri ve anlik alarm
   kayitlari; oturum acma ve gecmis sorgulama API'si.
@@ -133,7 +165,7 @@ New-NetFirewallRule -DisplayName "Supheli Aktivite Araci" `
   gomuludur; Node.js veya harici web sunucusu gerekmez. Canli CPU/RAM/ag
   gorunumu, surec arama-siralama, gecmis kullanim ve alarm panelleri sunar.
 
-Web paneli ve API HTTP uzerinden sunulur. Ayrik metrik alicisi yalnizca
+Web paneli ve API HTTPS uzerinden sunulur. Ayrik HTTP metrik alicisi yalnizca
 loopback'te dinler; `/api/history`, `/api/capabilities`, surec kontrolu ve `/ws` kimlik
 dogrulamasi gerektirir. Ozetler her dakika SQLite'a yazilir, canli metrikler
 diske kaydedilmez.
@@ -150,7 +182,9 @@ Go servisi ortam degiskenleri:
 
 | Degisken | Varsayilan | Amaci |
 |---|---|---|
-| `MONITOR_ADDR` | `0.0.0.0:8080` | HTTP dinleme adresi |
+| `MONITOR_ADDR` | `0.0.0.0:8080` | Panel dinleme adresi |
+| `MONITOR_TLS_CERT_FILE` | `../sertificate/certs/localhost.crt` | Istege bagli sertifika dosyasi yolu degisikligi |
+| `MONITOR_TLS_KEY_FILE` | `../sertificate/certs/localhost-key.pem` | Istege bagli ozel anahtar dosyasi yolu degisikligi |
 | `MONITOR_DB_PATH` | `monitor.db` | SQLite dosyasi |
 | `MONITOR_USERNAME` | Zorunlu | Giris kullanici adi |
 | `MONITOR_PASSWORD` | Zorunlu | En az 12 karakterli parola |
