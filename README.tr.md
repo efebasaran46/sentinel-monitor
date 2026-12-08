@@ -3,13 +3,16 @@
 ## Screenshots
 
 ### Live System & Network Dashboard
-![Live Dashboard](docs/dashboard.png)
+![Live Dashboard](docs/tr/dashboard-tr.png)
 
 ### Security Alerts & Rule Triggers
-![Security Alerts](docs/alerts.png)
+![Security Alerts](docs/tr/alerts-tr.png)
 
 ### Historical Usage (SQLite)
-![Historical Usage](docs/history.png)
+![Historical Usage](docs/tr/history-tr.png)
+
+### LAN
+![LAN](docs/tr/phone-tr.png)
 
 Windows bilgisayardaki uygulama bazli CPU, RAM ve ag etkinligini izleyen,
 uyarilari kaydeden ve canli verileri tarayicida gosteren hibrit bir sistemdir.

@@ -4,13 +4,17 @@
 ## Screenshots
 
 ### Live System & Network Dashboard
-![Live Dashboard](docs/dashboard.png)
+![Live Dashboard](docs/en/dashboard-en.png)
 
 ### Security Alerts & Rule Triggers
-![Security Alerts](docs/alerts.png)
+![Security Alerts](docs/en/alerts-en.png)
 
 ### Historical Usage (SQLite)
-![Historical Usage](docs/history.png)
+![Historical Usage](docs/en/history-en.png)
+
+### LAN
+![LAN](docs/en/phone-en.png)
+
 
 A hybrid system that monitors application-level CPU, RAM, and network activity on a Windows computer, records alerts, and displays live data in a browser.
 
