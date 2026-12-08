@@ -202,7 +202,8 @@
     window.clearTimeout(reconnectTimer);
     if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
     setConnection(false, "Bağlanıyor");
-    socket = new WebSocket(`ws://${window.location.host}/ws`);
+    const websocketProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    socket = new WebSocket(`${websocketProtocol}//${window.location.host}/ws`);
     socket.addEventListener("open", () => {
       reconnectDelay = 1000;
       setConnection(true, "Canlı");

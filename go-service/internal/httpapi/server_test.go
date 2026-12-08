@@ -58,7 +58,7 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 		t.Fatalf("dashboard response status=%d body=%s", response.Code, response.Body.String())
 	}
 	csp := response.Header().Get("Content-Security-Policy")
-	if csp == "" || !strings.Contains(csp, "ws:") {
+	if csp == "" || !strings.Contains(csp, "ws:") || !strings.Contains(csp, "wss:") {
 		t.Fatal("dashboard response is missing its content security policy")
 	}
 	if !strings.Contains(response.Body.String(), `id="clearHistory"`) ||
@@ -70,7 +70,8 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "openWebSocket") ||
-		!strings.Contains(response.Body.String(), "new WebSocket(`ws://") {
+		!strings.Contains(response.Body.String(), `window.location.protocol === "https:" ? "wss:" : "ws:"`) ||
+		!strings.Contains(response.Body.String(), "new WebSocket(`${websocketProtocol}//${window.location.host}/ws`)") {
 		t.Fatalf("embedded JavaScript response status=%d", response.Code)
 	}
 }

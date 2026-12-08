@@ -24,16 +24,29 @@ close any previously running service and agent first.
 
 `MONITOR_USERNAME` and `MONITOR_PASSWORD` are required; the password must be at
 least 12 characters. The service listens on `0.0.0.0:8080` by default so other
-devices on the LAN can reach the dashboard/API. Open `http://localhost:8080`
-locally or `http://<computer-LAN-IP>:8080` from another device.
+devices on the LAN can reach the dashboard/API. The service uses HTTPS on
+`0.0.0.0:8080` by default. `starter.ps1` searches its directory tree for the
+service, agent, and certificate setup tool. It prefers
+`../sertificate/dist/setup_local_https.exe` and falls back to
+`../sertificate/setup_local_https.py` (Python 3 and `cryptography` required).
+The setup creates a local CA under
+`%LOCALAPPDATA%\KasaLocalCA`, trusts it in the current Windows user's root store,
+and creates `../sertificate/certs/localhost.crt` and
+`../sertificate/certs/localhost-key.pem`. The server certificate covers
+`localhost`, the computer name, and current local IP addresses. Other devices
+must separately trust `%LOCALAPPDATA%\KasaLocalCA\root.cer`. Set both
+`MONITOR_TLS_CERT_FILE` and `MONITOR_TLS_KEY_FILE` before using the launcher to
+skip Python setup and use a custom certificate pair. The login cookie is always
+marked `Secure`.
 
 The C++ agent sends metrics over HTTP to a separate loopback-only listener at
-`127.0.0.1:8081`; it is not exposed on the LAN.
+`127.0.0.1:8081`; it is not exposed on the LAN and is not affected by dashboard
+TLS configuration.
 
-The login cookie is HttpOnly and SameSite=Strict. **HTTP does not encrypt
-credentials, session cookies, or monitoring data. Use only on a trusted private
-LAN, restrict access with Windows Firewall, and never expose or port-forward
-port 8080 to the public internet.**
+The login cookie is HttpOnly and SameSite=Strict. The generated CA is trusted
+only by the current Windows user; install its public certificate on other client
+devices. Restrict access with Windows Firewall, and never expose or port-forward
+port 8080 to the public internet.
 
 ## Endpoints
 
@@ -71,6 +84,7 @@ Repeated alerts for one application are suppressed for 60 seconds.
 ## Configuration
 
 - `MONITOR_ADDR` (default `0.0.0.0:8080`)
+- `MONITOR_TLS_CERT_FILE` and `MONITOR_TLS_KEY_FILE` (optional custom paths; set both)
 - `MONITOR_DB_PATH` (default `monitor.db`)
 - `MONITOR_RETENTION_DAYS` (default `90`; accepted range `1`-`36500`)
 - `MONITOR_USERNAME`, `MONITOR_PASSWORD` (required)

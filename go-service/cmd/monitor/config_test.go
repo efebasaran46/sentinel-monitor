@@ -1,11 +1,16 @@
 package main
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestLoadConfigRequiresCredentialsAndKeepsDefaults(t *testing.T) {
 	t.Setenv("MONITOR_USERNAME", "")
 	t.Setenv("MONITOR_PASSWORD", "")
 	t.Setenv("MONITOR_ADDR", "")
+	t.Setenv("MONITOR_TLS_CERT_FILE", "")
+	t.Setenv("MONITOR_TLS_KEY_FILE", "")
 	t.Setenv("MONITOR_DB_PATH", "")
 	t.Setenv("MONITOR_RETENTION_DAYS", "")
 	t.Setenv("MONITOR_CPU_THRESHOLD", "")
@@ -27,6 +32,10 @@ func TestLoadConfigRequiresCredentialsAndKeepsDefaults(t *testing.T) {
 	if cfg.address != "0.0.0.0:8080" || cfg.databasePath != "monitor.db" {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
+	if cfg.tlsCertFile != filepath.Join("..", "sertificate", "certs", "localhost.crt") ||
+		cfg.tlsKeyFile != filepath.Join("..", "sertificate", "certs", "localhost-key.pem") {
+		t.Fatalf("unexpected default TLS paths: cert=%q key=%q", cfg.tlsCertFile, cfg.tlsKeyFile)
+	}
 	if cfg.retentionDays != 90 {
 		t.Fatalf("retention days = %d, want default 90", cfg.retentionDays)
 	}
@@ -34,6 +43,18 @@ func TestLoadConfigRequiresCredentialsAndKeepsDefaults(t *testing.T) {
 		cfg.alertConfig.UploadThreshold != 5*1024*1024 ||
 		cfg.alertConfig.Cooldown.Seconds() != 60 {
 		t.Fatalf("unexpected analyzer defaults: %+v", cfg.alertConfig)
+	}
+}
+
+func TestConfigRequiresTLSCertificateAndKeyTogether(t *testing.T) {
+	cfg := config{address: "127.0.0.1:8080", databasePath: "monitor.db", retentionDays: 90}
+	cfg.tlsCertFile = "server.crt"
+	if err := cfg.validate(); err == nil {
+		t.Fatal("expected certificate without key to be rejected")
+	}
+	cfg.tlsKeyFile = "server.key"
+	if err := cfg.validate(); err != nil {
+		t.Fatalf("certificate and key should be accepted together: %v", err)
 	}
 }
 

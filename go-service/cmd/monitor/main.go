@@ -40,10 +40,8 @@ func run() error {
 		return err
 	}
 	logger := log.New(os.Stdout, "monitor: ", log.LstdFlags|log.LUTC)
-
-	logger.Printf("starting HTTP monitor server with address=%s database=%s retention_days=%d",
+	logger.Printf("starting HTTPS monitor server with address=%s database=%s retention_days=%d",
 		cfg.address, cfg.databasePath, cfg.retentionDays)
-	logger.Print("WARNING: HTTP traffic is unencrypted; use only on a trusted local network and do not expose port 8080 to the internet")
 	if cfg.agentToken == "" {
 		logger.Print("NOTICE: process termination is disabled; set SENTINEL_AGENT_TOKEN to the same 64-character hex token in both services")
 	}
@@ -69,7 +67,7 @@ func run() error {
 			ProcessControlURL: agentTerminateURL,
 			AgentToken:        cfg.agentToken,
 			HistoryRetention:  time.Duration(cfg.retentionDays) * 24 * time.Hour,
-			SecureCookie:      false,
+			SecureCookie:      true,
 			Logger:            logger,
 		},
 	)
@@ -104,9 +102,9 @@ func run() error {
 
 	serverErrors := make(chan error, 2)
 	go func() {
-		serveErr := server.ListenAndServe()
+		serveErr := server.ListenAndServeTLS(cfg.tlsCertFile, cfg.tlsKeyFile)
 		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			serverErrors <- fmt.Errorf("HTTP server: %w", serveErr)
+			serverErrors <- fmt.Errorf("HTTPS server: %w", serveErr)
 		}
 	}()
 	go func() {
@@ -133,7 +131,7 @@ func run() error {
 		return serverErr
 	}
 	if shutdownErr != nil {
-		return fmt.Errorf("shutdown HTTP server: %w", shutdownErr)
+		return fmt.Errorf("shutdown monitor server: %w", shutdownErr)
 	}
 	return nil
 }

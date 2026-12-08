@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,8 @@ import (
 
 type config struct {
 	address       string
+	tlsCertFile   string
+	tlsKeyFile    string
 	databasePath  string
 	username      string
 	password      string
@@ -26,6 +29,8 @@ type config struct {
 func loadConfig() (config, error) {
 	cfg := config{
 		address:       envOrDefault("MONITOR_ADDR", "0.0.0.0:8080"),
+		tlsCertFile:   envOrDefault("MONITOR_TLS_CERT_FILE", filepath.Join("..", "sertificate", "certs", "localhost.crt")),
+		tlsKeyFile:    envOrDefault("MONITOR_TLS_KEY_FILE", filepath.Join("..", "sertificate", "certs", "localhost-key.pem")),
 		databasePath:  envOrDefault("MONITOR_DB_PATH", "monitor.db"),
 		username:      strings.TrimSpace(os.Getenv("MONITOR_USERNAME")),
 		password:      os.Getenv("MONITOR_PASSWORD"),
@@ -130,6 +135,9 @@ func (c config) validate() error {
 	}
 	if strings.TrimSpace(c.databasePath) == "" {
 		return errors.New("MONITOR_DB_PATH cannot be empty")
+	}
+	if c.tlsCertFile == "" || c.tlsKeyFile == "" {
+		return errors.New("MONITOR_TLS_CERT_FILE and MONITOR_TLS_KEY_FILE must both be configured")
 	}
 	if c.retentionDays < 1 || c.retentionDays > 36500 {
 		return errors.New("MONITOR_RETENTION_DAYS must be an integer from 1 to 36500")
