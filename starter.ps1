@@ -76,8 +76,10 @@ if (-not $hasCustomCert) {
     $env:MONITOR_TLS_CERT_FILE = Join-Path $httpsBaseDirectory "certs\localhost.crt"
     $env:MONITOR_TLS_KEY_FILE = Join-Path $httpsBaseDirectory "certs\localhost-key.pem"
 }
-Start-Process -FilePath $service.FullName -WorkingDirectory (Split-Path -Parent $service.FullName)
-Start-Process -FilePath $agent.FullName -WorkingDirectory (Split-Path -Parent $agent.FullName) -Verb RunAs
+$serviceCommand = 'start "" /HIGH "{0}"' -f $service.FullName
+Start-Process -FilePath $env:ComSpec -ArgumentList @('/c', $serviceCommand) -WorkingDirectory (Split-Path -Parent $service.FullName)
+$agentCommand = 'start "" /HIGH "{0}"' -f $agent.FullName
+Start-Process -FilePath $env:ComSpec -ArgumentList @('/c', $agentCommand) -WorkingDirectory (Split-Path -Parent $agent.FullName) -Verb RunAs
 }
 catch{
  Write-Host ""
