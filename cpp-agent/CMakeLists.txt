@@ -23,3 +23,6 @@ target_link_libraries(cpp-agent PRIVATE
     winhttp
     ws2_32
 )
+if(MINGW)
+    target_link_options(cpp-agent PRIVATE -static -static-libgcc -static-libstdc++)
+endif()

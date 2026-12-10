@@ -1,5 +1,6 @@
 
 $ErrorActionPreference = "Stop"
+try{
 $root = $PSScriptRoot
 
 $token = [Environment]::GetEnvironmentVariable("SENTINEL_AGENT_TOKEN", "User")
@@ -77,3 +78,18 @@ if (-not $hasCustomCert) {
 }
 Start-Process -FilePath $service.FullName -WorkingDirectory (Split-Path -Parent $service.FullName)
 Start-Process -FilePath $agent.FullName -WorkingDirectory (Split-Path -Parent $agent.FullName) -Verb RunAs
+}
+catch{
+ Write-Host ""
+    Write-Host "========== SENTINEL MONITOR HATASI ==========" -ForegroundColor Red
+    Write-Host ""
+    Write-Host "Hata: $($_.Exception.Message)" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "Detay:" -ForegroundColor Cyan
+    Write-Host $_.ScriptStackTrace -ForegroundColor Gray
+    Write-Host ""
+    Write-Host "=============================================" -ForegroundColor Red
+
+    Read-Host "Cikmak icin Enter tusuna basin"
+    exit 1
+}
