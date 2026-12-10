@@ -185,12 +185,14 @@
               <div><strong id="historyCount">0 kayıt</strong><span id="historyRange" class="muted" data-i18n="historyRetention">Son 1000 kayıtla sınırlıdır · Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.</span></div>
               <div class="alert-actions">
                 <button id="restoreDismissedHistory" class="button button-secondary" type="button" data-i18n="showHidden" hidden>Gizlenenleri göster</button>
+                <button id="exportHistoryJSON" class="button button-secondary" type="button" data-i18n="exportJSON" disabled>JSON aktar</button>
+                <button id="exportHistoryCSV" class="button button-secondary" type="button" data-i18n="exportCSV" disabled>CSV aktar</button>
                 <button id="clearHistory" class="button button-secondary" type="button" data-i18n="hideDisplayed">Görüntülenenleri temizle</button>
               </div>
             </div>
             <div class="table-wrap">
               <table class="data-table history-table">
-                <thead><tr><th data-i18n="timeRange">ZAMAN ARALIĞI</th><th data-i18n="application">UYGULAMA</th><th>PID</th><th data-i18n="averageCpu">ORT. CPU</th><th data-i18n="averageRam">ORT. RAM</th><th data-i18n="downloaded">İNDİRİLEN</th><th data-i18n="uploaded">YÜKLENEN</th><th data-i18n="connectedIps">BAĞLANILAN IP'LER</th></tr></thead>
+                <thead><tr><th data-i18n="timeRange">ZAMAN ARALIĞI</th><th data-i18n="application">UYGULAMA</th><th data-i18n="historyProcessId">PID / SÜREÇ</th><th data-i18n="averageCpu">ORT. CPU</th><th data-i18n="averageRam">ORT. RAM</th><th data-i18n="downloaded">İNDİRİLEN</th><th data-i18n="uploaded">YÜKLENEN</th><th data-i18n="connectedIps">BAĞLANILAN IP'LER</th></tr></thead>
                 <tbody id="historyRows"></tbody>
               </table>
               <div id="emptyHistory" class="empty-state" hidden><span class="empty-icon">◷</span><strong data-i18n="noRecords">Kayıt bulunamadı</strong><span data-i18n="tryOtherFilters">Farklı bir uygulama veya zaman aralığı deneyin.</span></div>

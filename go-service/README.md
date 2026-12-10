@@ -19,8 +19,10 @@ go build ./cmd/monitor
 ```
 
 From the repository root, build the C++ agent and run `.\starter.ps1` to launch
-both services. The launcher reloads the token from the Windows user environment;
-close any previously running service and agent first.
+both services. The launcher reloads the token from the Windows user environment,
+starts both executables with the Windows `HIGH` priority class, and closes the
+port-ownership check only after no previously running service or agent owns
+ports 8080/9090. Close any previously running service and agent first.
 
 `MONITOR_USERNAME` and `MONITOR_PASSWORD` are required; the password must be at
 least 12 characters. The service listens on `0.0.0.0:8080` by default so other
@@ -77,8 +79,17 @@ port 8080 to the public internet.
   `limit` (1-1000).
 
 The usage-history and security-alert screens can hide displayed entries in the
-current browser; these controls do not delete database rows. Persisted summaries
-and alerts are automatically pruned together according to the retention period.
+current browser; these controls do not delete database rows. History rows are
+rendered as application-level groups per minute, combining PIDs with the same
+executable name and summing or averaging their resource/network values. The
+visible filtered set can be exported directly as JSON or CSV.
+
+The live IP column keeps a fixed compact row height. The first addresses are
+shown as provider-aware chips; additional addresses open through a `+N more`
+popover. Known DNS and Azure addresses include provider labels. Address ownership
+links point to RDAP and are activated only by an explicit click.
+
+Persisted summaries and alerts are automatically pruned together according to the retention period.
 Maintenance runs at startup and once per day. When rows are removed, the service
 vacuums SQLite and truncates its WAL to reclaim disk space; maintenance errors
 are logged.

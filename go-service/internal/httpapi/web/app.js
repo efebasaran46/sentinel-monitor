@@ -9,6 +9,13 @@
   const dismissedAlertStorageKey = "supheli.dismissed-alerts.v1";
   const dismissedHistoryStorageKey = "supheli.dismissed-history.v1";
   const languageStorageKey = "sentinel.language.v1";
+  const knownIpProviders = new Map([
+    ["8.8.8.8", "googleDns"], ["8.8.4.4", "googleDns"],
+    ["1.1.1.1", "cloudflare"], ["1.0.0.1", "cloudflare"],
+    ["9.9.9.9", "quad9"], ["149.112.112.112", "quad9"],
+    ["208.67.222.222", "openDns"], ["208.67.220.220", "openDns"],
+    ["168.63.129.16", "microsoftAzure"],
+  ]);
   const messages = {
     tr: {
       securityCenter: "SİSTEM GÜVENLİK MERKEZİ", welcomeBack: "Tekrar hoş geldiniz",
@@ -28,12 +35,17 @@
       runningApplications: "Çalışan uygulamalar", applicationsShown: "uygulama gösteriliyor",
       searchAppIp: "Uygulama veya IP ara…", application: "UYGULAMA", downloadedPerSecond: "İNDİRİLEN / SN",
       uploadedPerSecond: "YÜKLENEN / SN", remoteIpAddresses: "UZAK IP ADRESLERİ", action: "İŞLEM",
+      moreIps: "+{count} daha", ipConnections: "IP bağlantıları", rdapLookup: "Sahipliğini RDAP'te incele",
+      googleDns: "Google DNS", cloudflare: "Cloudflare", quad9: "Quad9", openDns: "Cisco OpenDNS",
+      microsoftAzure: "Microsoft Azure platform IP'si",
       noProcessData: "Henüz süreç verisi yok", agentConnectHint: "C++ ajanı bağlandığında canlı ölçümler burada görünür.",
       historicalData: "GEÇMİŞ VERİLER", historyIntro: "Dakikalık kaynak ve ağ kullanım özetlerini inceleyin.",
       applicationName: "Uygulama adı", from: "Başlangıç", to: "Bitiş", search: "Sorgula",
       historyRetention: "Son 1000 kayıtla sınırlıdır · Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.",
       showHidden: "Gizlenenleri göster", hideDisplayed: "Görüntülenenleri temizle", timeRange: "ZAMAN ARALIĞI",
       averageCpu: "ORT. CPU", averageRam: "ORT. RAM", connectedIps: "BAĞLANILAN IP'LER",
+      historyProcessId: "PID / SÜREÇ", exportJSON: "JSON aktar", exportCSV: "CSV aktar",
+      rdapPrivacy: "IP adresi rdap.org'a gönderilir.",
       noRecords: "Kayıt bulunamadı", tryOtherFilters: "Farklı bir uygulama veya zaman aralığı deneyin.",
       threatView: "TEHDİT GÖRÜNÜMÜ", alertsIntro: "Kural motorunun tetiklediği uyarılar ve ilgili uygulamalar.",
       refresh: "Yenile", shownSecurityEvents: "Gösterilen güvenlik olayı", alertHistory: "Alarm geçmişi",
@@ -91,12 +103,17 @@
       runningApplications: "Running applications", applicationsShown: "applications shown",
       searchAppIp: "Search application or IP…", application: "APPLICATION", downloadedPerSecond: "DOWNLOADED / SEC",
       uploadedPerSecond: "UPLOADED / SEC", remoteIpAddresses: "REMOTE IP ADDRESSES", action: "ACTION",
+      moreIps: "+{count} more", ipConnections: "IP connections", rdapLookup: "Review ownership in RDAP",
+      googleDns: "Google DNS", cloudflare: "Cloudflare", quad9: "Quad9", openDns: "Cisco OpenDNS",
+      microsoftAzure: "Microsoft Azure platform IP",
       noProcessData: "No process data yet", agentConnectHint: "Live metrics appear here when the C++ agent connects.",
       historicalData: "HISTORICAL DATA", historyIntro: "Review minute-by-minute resource and network summaries.",
       applicationName: "Application name", from: "From", to: "To", search: "Search",
       historyRetention: "Limited to the latest 1,000 records · Clearing only hides entries in this browser; records are retained.",
       showHidden: "Show hidden", hideDisplayed: "Hide displayed", timeRange: "TIME RANGE",
       averageCpu: "AVG. CPU", averageRam: "AVG. RAM", connectedIps: "CONNECTED IPs",
+      historyProcessId: "PID / PROCESSES", exportJSON: "Export JSON", exportCSV: "Export CSV",
+      rdapPrivacy: "The IP address will be sent to rdap.org.",
       noRecords: "No records found", tryOtherFilters: "Try another application or time range.",
       threatView: "THREAT OVERVIEW", alertsIntro: "Rule-triggered alerts and the related applications.",
       refresh: "Refresh", shownSecurityEvents: "Visible security events", alertHistory: "Alert history",
@@ -152,6 +169,7 @@
   let agentStatusKey = "waitingConnection";
   let latestAlerts = [];
   let latestSummaries = [];
+  let renderedHistorySummaries = [];
   let dismissedAlertKeys = readDismissedAlertKeys();
   let dismissedHistoryKeys = readDismissedHistoryKeys();
   let processTerminationEnabled = false;
@@ -707,24 +725,7 @@
       appendCell(row, prettyBytes(group.bytes_recv, true), "numeric-cell");
       appendCell(row, prettyBytes(group.bytes_sent, true), "numeric-cell");
       const ipCell = document.createElement("td");
-      const ipList = document.createElement("div");
-      ipList.className = "ip-list";
-      const ips = group.remote_ips;
-      for (const ip of ips.slice(0, 2)) {
-        const chip = document.createElement("span");
-        chip.className = "ip-chip";
-        chip.textContent = ip;
-        chip.title = ip;
-        ipList.append(chip);
-      }
-      if (ips.length > 2) {
-        const more = document.createElement("span");
-        more.className = "ip-more";
-        more.textContent = `+${ips.length - 2}`;
-        ipList.append(more);
-      }
-      if (!ips.length) ipList.textContent = "—";
-      ipCell.append(ipList);
+      appendIpCell(ipCell, group.remote_ips);
       row.append(ipCell);
       if (processTerminationEnabled) {
         const actionCell = document.createElement("td");
@@ -745,6 +746,95 @@
     }
     $("#visibleProcessCount").textContent = String(filtered.length);
     $("#emptyProcesses").hidden = filtered.length !== 0;
+  }
+
+  function appendIpCell(cell, values) {
+    const ips = Array.isArray(values) ? values : [];
+    const list = document.createElement("div");
+    list.className = "ip-list";
+    for (const ip of ips.slice(0, 2)) {
+      const chip = document.createElement("span");
+      chip.className = "ip-chip";
+      const address = document.createElement("a");
+      address.textContent = ip;
+      address.href = `https://rdap.org/ip/${encodeURIComponent(ip)}`;
+      address.target = "_blank";
+      address.rel = "noopener noreferrer";
+      address.title = t("rdapPrivacy");
+      chip.append(address);
+      const providerKey = knownIpProviders.get(ip);
+      if (providerKey) {
+        const provider = document.createElement("small");
+        provider.className = "ip-chip-provider";
+        provider.textContent = t(providerKey);
+        chip.append(provider);
+      }
+      chip.title = providerKey ? `${ip} · ${t(providerKey)}` : ip;
+      list.append(chip);
+    }
+    if (ips.length > 2) {
+      const more = document.createElement("button");
+      more.className = "ip-more";
+      more.type = "button";
+      more.textContent = t("moreIps", { count: ips.length - 2 });
+      more.setAttribute("aria-expanded", "false");
+
+      const popover = document.createElement("div");
+      popover.className = "ip-popover";
+      popover.setAttribute("popover", "auto");
+      const title = document.createElement("strong");
+      title.className = "ip-popover-title";
+      title.textContent = t("ipConnections");
+      const ipList = document.createElement("ul");
+      ipList.className = "ip-popover-list";
+      for (const ip of ips) {
+        const item = document.createElement("li");
+        item.className = "ip-popover-item";
+        const details = document.createElement("div");
+        const address = document.createElement("span");
+        address.className = "ip-popover-address";
+        address.textContent = ip;
+        details.append(address);
+        const providerKey = knownIpProviders.get(ip);
+        if (providerKey) {
+          const provider = document.createElement("small");
+          provider.className = "ip-popover-provider";
+          provider.textContent = t(providerKey);
+          details.append(provider);
+        }
+        const lookup = document.createElement("a");
+        lookup.href = `https://rdap.org/ip/${encodeURIComponent(ip)}`;
+        lookup.target = "_blank";
+        lookup.rel = "noopener noreferrer";
+        lookup.textContent = t("rdapLookup");
+        lookup.title = t("rdapPrivacy");
+        item.append(details, lookup);
+        ipList.append(item);
+      }
+      popover.append(title, ipList);
+      popover.addEventListener("toggle", () => {
+        more.setAttribute("aria-expanded", popover.matches(":popover-open") ? "true" : "false");
+      });
+      more.addEventListener("click", () => {
+        if (popover.matches(":popover-open")) {
+          popover.hidePopover();
+          return;
+        }
+        const bounds = more.getBoundingClientRect();
+        const width = Math.min(340, window.innerWidth - 24);
+        popover.style.left = `${Math.max(12, Math.min(bounds.left, window.innerWidth - width - 12))}px`;
+        popover.showPopover();
+        const height = Math.min(popover.getBoundingClientRect().height, window.innerHeight - 24);
+        const spaceBelow = window.innerHeight - bounds.bottom - 12;
+        const top = spaceBelow >= height + 6
+          ? bounds.bottom + 6
+          : Math.max(12, bounds.top - height - 6);
+        popover.style.top = `${top}px`;
+      });
+      list.append(more, popover);
+    }
+    if (!ips.length) list.textContent = "—";
+    cell.append(list);
   }
 
   function groupProcessMetrics(metrics) {
@@ -922,20 +1012,26 @@
   function renderHistory(summaries) {
     const rows = $("#historyRows");
     rows.replaceChildren();
-    const visibleSummaries = summaries.filter((summary) => !dismissedHistoryKeys.has(summaryKey(summary)));
-    const hiddenCount = summaries.length - visibleSummaries.length;
+    const visibleRecords = summaries.filter((summary) => !dismissedHistoryKeys.has(summaryKey(summary)));
+    const hiddenCount = summaries.length - visibleRecords.length;
+    const visibleSummaries = groupHistorySummaries(visibleRecords);
+    renderedHistorySummaries = visibleSummaries;
     for (const summary of visibleSummaries) {
       const row = document.createElement("tr");
       const start = new Date(summary.window_start);
       const end = new Date(summary.window_end);
       appendCell(row, `${start.toLocaleString(locale())} – ${end.toLocaleTimeString(locale())}`);
       appendCell(row, summary.app_name || t("unknownApp"));
-      appendCell(row, summary.pid, "pid-cell");
+      appendCell(row, summary.process_count > 1
+        ? t("processCountSuffix", { count: summary.process_count })
+        : summary.pids[0], "pid-cell");
       appendCell(row, `${prettyNumber(summary.avg_cpu_percent, 1)}%`, "cpu-cell");
       appendCell(row, `${prettyNumber(summary.avg_ram_mb, 1)} MiB`);
       appendCell(row, prettyBytes(summary.bytes_recv));
       appendCell(row, prettyBytes(summary.bytes_sent));
-      appendCell(row, (summary.remote_ips || []).join(", ") || "—");
+      const ipCell = document.createElement("td");
+      appendIpCell(ipCell, summary.remote_ips);
+      row.append(ipCell);
       rows.append(row);
     }
     $("#emptyHistory").hidden = visibleSummaries.length !== 0;
@@ -946,7 +1042,92 @@
       : t("tryHistoryAgain");
     $("#historyCount").textContent = t("recordCount", { count: visibleSummaries.length });
     $("#clearHistory").disabled = visibleSummaries.length === 0;
+    $("#exportHistoryJSON").disabled = visibleSummaries.length === 0;
+    $("#exportHistoryCSV").disabled = visibleSummaries.length === 0;
     $("#restoreDismissedHistory").hidden = hiddenCount === 0;
+  }
+
+  function groupHistorySummaries(summaries) {
+    const groups = new Map();
+    for (const summary of summaries) {
+      const appName = String(summary.app_name || t("unknownApp")).trim();
+      const key = JSON.stringify([summary.window_start || "", appName.toLowerCase()]);
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          window_start: summary.window_start,
+          window_end: summary.window_end,
+          app_name: appName,
+          pids: new Set(),
+          process_count: 0,
+          avg_cpu_percent: 0,
+          avg_ram_mb: 0,
+          bytes_recv: 0n,
+          bytes_sent: 0n,
+          remote_ips: new Set(),
+        };
+        groups.set(key, group);
+      }
+      group.pids.add(Number(summary.pid));
+      group.process_count++;
+      group.avg_cpu_percent += Number(summary.avg_cpu_percent) || 0;
+      group.avg_ram_mb += Number(summary.avg_ram_mb) || 0;
+      try { group.bytes_recv += BigInt(summary.bytes_recv || 0); } catch {}
+      try { group.bytes_sent += BigInt(summary.bytes_sent || 0); } catch {}
+      for (const ip of Array.isArray(summary.remote_ips) ? summary.remote_ips : []) {
+        group.remote_ips.add(ip);
+      }
+    }
+    return Array.from(groups.values(), (group) => ({
+      ...group,
+      pids: Array.from(group.pids).sort((left, right) => left - right),
+      bytes_recv: group.bytes_recv.toString(),
+      bytes_sent: group.bytes_sent.toString(),
+      remote_ips: Array.from(group.remote_ips).sort(),
+    }));
+  }
+
+  function exportHistory(format) {
+    if (!renderedHistorySummaries.length) return;
+    const filename = `sentinel-usage-${new Date().toISOString().replaceAll(":", "-")}`;
+    let content;
+    let mimeType;
+    let extension;
+    if (format === "json") {
+      content = JSON.stringify(renderedHistorySummaries, null, 2);
+      mimeType = "application/json;charset=utf-8";
+      extension = "json";
+    } else {
+      const headers = ["window_start", "window_end", "app_name", "process_count", "pids", "avg_cpu_percent", "avg_ram_mb", "bytes_recv", "bytes_sent", "remote_ips"];
+      const records = renderedHistorySummaries.map((summary) => [
+        summary.window_start,
+        summary.window_end,
+        summary.app_name,
+        summary.process_count,
+        summary.pids.join("; "),
+        summary.avg_cpu_percent,
+        summary.avg_ram_mb,
+        summary.bytes_recv,
+        summary.bytes_sent,
+        summary.remote_ips.join("; "),
+      ]);
+      const csvCell = (value) => {
+        const text = String(value ?? "");
+        const safeText = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+        return `"${safeText.replaceAll('"', '""')}"`;
+      };
+      content = `\uFEFF${[headers, ...records].map((record) => record.map(csvCell).join(",")).join("\r\n")}`;
+      mimeType = "text/csv;charset=utf-8";
+      extension = "csv";
+    }
+    const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${filename}.${extension}`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   function renderAlerts(alerts) {
@@ -1031,6 +1212,8 @@
       showToast(t("restoredHistoryToast"));
     }
   });
+  $("#exportHistoryJSON").addEventListener("click", () => exportHistory("json"));
+  $("#exportHistoryCSV").addEventListener("click", () => exportHistory("csv"));
 
   $("#historySearch").addEventListener("click", () => {
     loadHistory().catch((error) => showToast(error.message));

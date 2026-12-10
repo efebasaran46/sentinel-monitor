@@ -40,3 +40,4 @@ __pycache__/
 # Operating system files
 Thumbs.db
 .DS_Store
+/certificate/certs

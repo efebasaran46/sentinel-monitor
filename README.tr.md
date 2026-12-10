@@ -29,6 +29,7 @@ yasakli hedef denetimi icin `remote_endpoints` IP/port listesi de bulunur.
 - C++ ajanini derlemek icin Visual Studio C++ Build Tools veya MinGW-w64
 
 ## Calistirma
+Releases ile birlikte gelen **starter.ps1** dosyasını çalıştırma için kullanabilirsiniz.
 
 ### 1. Go servisini baslatin
 
@@ -101,8 +102,9 @@ cmake --build .\cpp-agent\build --config Release
 ```
 
 Betik kullanici ortamindaki `SENTINEL_AGENT_TOKEN` degerini Go servisine ve
-yukseltilmis ajana aktarir; UAC yonetici onayini verin. `starter.ps1` proje kok
-dizininden calistirilmalidir. Onceki Go servisi veya ajan aciksa betik hata
+yukseltilmis ajana aktarir; UAC yonetici onayini verin. `starter.ps1`, Go servisi ve
+ajani Windows `HIGH` oncelik sinifiyla baslatir. Betigi proje kok dizininden
+calistirin. Onceki Go servisi veya ajan aciksa betik hata
 verir; eski surecleri kapatip yeniden deneyin. Ajan her saniye metrikleri yerel
 Go servisine gonderir; Go tarafindaki esik kurallari uyarilari ajanin
 `127.0.0.1:9090/alert` ucuna iletir. Ayni 64 karakterlik hex
@@ -178,6 +180,21 @@ gosterilen sureclerin tamamini kullanici onayindan sonra kapatma istegi gonderir
 Tek bir PID icin API kullaniminda `POST /api/processes/terminate` ucuna
 `{"pid":1234,"app_name":"example.exe"}` gonderilir; giris oturumu, surecin
 canli listede bulunmasi ve iki serviste ayni `SENTINEL_AGENT_TOKEN` gerekir.
+
+Canli surec tablosu her uygulamayi tek bir kompakt satirda tutar ve PID'leri ile
+kaynak toplamlarini birlestirir. Uzak IP adresleri satir yuksekligini
+artirmadan kompakt etiketler (chip) halinde gosterilir. Ikiden fazla adres
+oldugunda **+N more** dugmesi tam listeyi acar. Bilinen genel DNS ve Microsoft
+Azure adresleri saglayici etiketi gosterir. Bir adrese tiklamak, yalnizca
+kullanici baglantiyi sectikten sonra ilgili RDAP sorgusunu yeni sekmede acar;
+panel IP adreslerini RDAP'a otomatik olarak gondermez.
+
+Kullanim gecmisi ekrani ayni dakika icindeki ayni uygulamaya ait ornekleri
+gruplar; boylece birden fazla `steam.exe` gibi ayni calistirilabilir dosya adina
+sahip surecler ayri gurultulu satirlar yerine surec sayisiyla birlikte tek bir
+uygulama kaynak satiri olarak gosterilir. Filtrelenmis gorunur gecmis verileri
+her format icin tek bir dugmeyle JSON veya CSV olarak indirilebilir.
+
 
 ## Yapilandirma
 
