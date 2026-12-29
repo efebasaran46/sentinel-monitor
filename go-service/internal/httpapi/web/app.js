@@ -8,6 +8,7 @@
   const liveMetricTTL = 3000;
   const dismissedAlertStorageKey = "supheli.dismissed-alerts.v1";
   const dismissedHistoryStorageKey = "supheli.dismissed-history.v1";
+  const languageStorageKey = "supheli.language.v1";
   const knownIpProviders = new Map([
     ["8.8.8.8", "googleDns"], ["8.8.4.4", "googleDns"],
     ["1.1.1.1", "cloudflare"], ["1.0.0.1", "cloudflare"],
@@ -20,22 +21,24 @@
       securityCenter: "SYSTEM SECURITY CENTER", welcomeBack: "Welcome back",
       loginIntro: "Sign in to access the live system overview.", username: "Username",
       password: "Password", secureLogin: "Sign in securely", changeLanguage: "Language / Dil",
-      windowsMonitor: "WINDOWS MONITOR", home: "Sentinel home", workspace: "WORKSPACE", mainNavigation: "Main navigation",
+      windowsMonitor: "WINDOWS MONITOR", home: "Sentinel home", securityMonitor: "SECURITY MONITOR", workspace: "WORKSPACE", mainNavigation: "Main navigation",
       liveMonitoring: "Live monitoring", usageHistory: "Usage history", securityAlerts: "Security alerts",
       windowsAgent: "Windows agent", waitingConnection: "Waiting for connection", logout: "Sign out",
       workspaceTitle: "Workspace", phoneQr: "Phone QR", systemOverview: "SYSTEM OVERVIEW",
       liveIntro: "Track application activity and resource use in real time.", totalCpu: "TOTAL CPU",
       applicationTotal: "Application total", totalRam: "TOTAL RAM", systemUsed: "Used across the system",
       downloadSpeed: "DOWNLOAD SPEED", uploadSpeed: "UPLOAD SPEED", perSecond: "/ sec",
-      allApplications: "All applications", live: "LIVE", cpuUsage: "CPU usage",
+      allApplications: "All applications", live: "LIVE", offline: "OFFLINE", cpuUsage: "CPU usage",
       last60Seconds: "Last 60 seconds", cpuChartLabel: "CPU usage over the last 60 seconds",
       networkTraffic: "Network traffic", perSecondTransfer: "Transfer per second",
       downloaded: "Downloaded", uploaded: "Uploaded", networkChartLabel: "Network traffic over the last 60 seconds",
+      downloadedHeader: "DOWNLOADED", uploadedHeader: "UPLOADED",
+      chartStart: "60 sec ago", chartNow: "now",
       runningApplications: "Running applications", applicationsShown: "applications shown",
       searchAppIp: "Search application or IP…", application: "APPLICATION", downloadedPerSecond: "DOWNLOADED / SEC",
       uploadedPerSecond: "UPLOADED / SEC", diskReadPerSecond: "DISK READ / SEC", diskWritePerSecond: "DISK WRITE / SEC",
       averageDisk: "AVG. DISK R/W", averageTemp: "AVG. TEMP", temperatureUnavailable: "Sensor unavailable",
-      systemDisk: "SYSTEM DISK", cpuTemperature: "CPU TEMPERATURE", thermalSensor: "WMI thermal sensor",
+      systemDisk: "SYSTEM DISK", systemDriveUsage: "System drive usage", cpuTemperature: "CPU TEMPERATURE", thermalSensor: "WMI thermal sensor",
       remoteIpAddresses: "REMOTE IP ADDRESSES", action: "ACTION",
       moreIps: "+{count} more", ipConnections: "IP connections", rdapLookup: "Review ownership in RDAP",
       googleDns: "Google DNS", cloudflare: "Cloudflare", quad9: "Quad9", openDns: "Cisco OpenDNS",
@@ -86,7 +89,22 @@
       qrLoadFailure: "Could not load the connection QR code.", qrAddressLabel: "Connect via {ip}",
       languageTitle: "Choose your language", languageDescription: "Select the language for the dashboard.",
       chooseNetwork: "Choose a network interface", languageName: "English",
-      defenseTitle: "Active Defense", defenseIntro: "Review blocked activity, suspended threats, pending execution approvals, and the execution whitelist.",
+      defenseTitle: "Active Defense", defenseEyebrow: "ACTIVE DEFENSE", defensePageTitle: "Active Defense & Quarantine",
+      defenseIntro: "Review blocked activity, suspended threats, pending execution approvals, and the execution whitelist.",
+      blockedConnectionsLabel: "BLOCKED CONNECTIONS", networkShield: "Network shield", statusDropped: "DROPPED",
+      ransomwareSuspensionsLabel: "RANSOMWARE SUSPENSIONS", honeypotShield: "Honeypot shield", statusSuspended: "SUSPENDED",
+      pendingApprovalsLabel: "PENDING APPROVALS", zeroTrustExecution: "Zero-trust execution", statusActionNeeded: "ACTION NEEDED",
+      whitelistedBinariesLabel: "WHITELISTED BINARIES", sha256Allowlist: "SHA-256 allowlist", statusApproved: "APPROVED",
+      pendingApprovalsTitle: "Pending execution approvals", pendingApprovalsIntro: "Suspicious processes suspended until an administrator allows, denies, or whitelists them.",
+      noPendingApprovals: "No pending approvals", noPendingApprovalsHint: "New zero-trust execution approvals appear here.",
+      ransomwareSuspensionsTitle: "Ransomware suspensions", ransomwareSuspensionsIntro: "Processes suspended by the honeypot shield.",
+      noRansomware: "No ransomware activity", noRansomwareHint: "Detected ransomware triggers appear here.",
+      blockedNetworkTitle: "Blocked network connections", blockedNetworkIntro: "Traffic dropped by the Windows Filtering Platform shield.",
+      noBlockedNetwork: "No blocked connections", noBlockedNetworkHint: "Blocked destinations appear here.",
+      executionWhitelistTitle: "Execution whitelist", executionWhitelistIntro: "Approved SHA-256 hashes bypass zero-trust execution approval.",
+      noWhitelist: "No whitelisted binaries", noWhitelistHint: "Whitelisted applications appear here.",
+      recentDecisionsTitle: "Recent zero-trust decisions", recentDecisionsIntro: "Latest administrator allow and deny decisions.",
+      noDecisions: "No execution decisions", noDecisionsHint: "Allow and deny decisions appear here.",
       sessionRequired: "Session required", requestFailed: "Request failed ({status})",
       resumeProcess: "Resume Process", terminateProcess: "Terminate Process", addToWhitelist: "Add to Whitelist",
       allowExecution: "Allow Execution", denyExecution: "Deny Execution", removeFromWhitelist: "Remove",
@@ -103,6 +121,111 @@
       decisionAllowed: "ALLOWED", decisionDenied: "DENIED", noneLabel: "None",
       resumeAction: "Resume", terminateAction: "Terminate", whitelistAction: "Whitelist",
       allowAction: "Allow", denyAction: "Deny", unknownEvent: "Security event",
+    },
+    tr: {
+      securityCenter: "SİSTEM GÜVENLİK MERKEZİ", welcomeBack: "Tekrar hoş geldiniz",
+      loginIntro: "Canlı sistem özetine erişmek için giriş yapın.", username: "Kullanıcı adı",
+      password: "Şifre", secureLogin: "Güvenli giriş yap", changeLanguage: "Dil / Language",
+      windowsMonitor: "WINDOWS İZLEYİCİ", home: "Sentinel ana sayfa", securityMonitor: "GÜVENLİK İZLEYİCİ", workspace: "ÇALIŞMA ALANI", mainNavigation: "Ana menü",
+      liveMonitoring: "Canlı izleme", usageHistory: "Kullanım geçmişi", securityAlerts: "Güvenlik uyarıları",
+      windowsAgent: "Windows aracısı", waitingConnection: "Bağlantı bekleniyor", logout: "Çıkış yap",
+      workspaceTitle: "Çalışma alanı", phoneQr: "Telefon QR", systemOverview: "SİSTEM ÖZETİ",
+      liveIntro: "Uygulama etkinliğini ve kaynak kullanımını gerçek zamanlı takip edin.", totalCpu: "TOPLAM CPU",
+      applicationTotal: "Uygulama toplamı", totalRam: "TOPLAM RAM", systemUsed: "Sistem genelinde kullanılan",
+      downloadSpeed: "İNDİRME HIZI", uploadSpeed: "YÜKLEME HIZI", perSecond: "/ sn",
+      allApplications: "Tüm uygulamalar", live: "CANLI", offline: "ÇEVRİMDIŞI", cpuUsage: "CPU kullanımı",
+      last60Seconds: "Son 60 saniye", cpuChartLabel: "Son 60 saniyedeki CPU kullanımı",
+      networkTraffic: "Ağ trafiği", perSecondTransfer: "Saniyedeki aktarım",
+      downloaded: "İndirilen", uploaded: "Yüklenen", networkChartLabel: "Son 60 saniyedeki ağ trafiği",
+      downloadedHeader: "İNDİRİLEN", uploadedHeader: "YÜKLENEN",
+      chartStart: "60 sn önce", chartNow: "şimdi",
+      runningApplications: "Çalışan uygulamalar", applicationsShown: "uygulama gösteriliyor",
+      searchAppIp: "Uygulama veya IP ara…", application: "UYGULAMA", downloadedPerSecond: "İNDİRİLEN / SN",
+      uploadedPerSecond: "YÜKLENEN / SN", diskReadPerSecond: "DİSK OKUMA / SN", diskWritePerSecond: "DİSK YAZMA / SN",
+      averageDisk: "ORT. DİSK O/Y", averageTemp: "ORT. SICAKLIK", temperatureUnavailable: "Sensör kullanılamıyor",
+      systemDisk: "SİSTEM DİSKİ", systemDriveUsage: "Sistem sürücüsü kullanımı", cpuTemperature: "CPU SICAKLIĞI", thermalSensor: "WMI termal sensör",
+      remoteIpAddresses: "UZAK IP ADRESLERİ", action: "İŞLEM",
+      moreIps: "+{count} daha", ipConnections: "IP bağlantıları", rdapLookup: "RDAP ile sahipliği incele",
+      googleDns: "Google DNS", cloudflare: "Cloudflare", quad9: "Quad9", openDns: "Cisco OpenDNS",
+      microsoftAzure: "Microsoft Azure platform IP",
+      noProcessData: "Henüz süreç verisi yok", agentConnectHint: "C++ aracısı bağlandığında canlı veriler burada görünür.",
+      historicalData: "GEÇMİŞ VERİLER", historyIntro: "Dakika dakika kaynak ve ağ özetlerini inceleyin.",
+      applicationName: "Uygulama adı", from: "Başlangıç", to: "Bitiş", search: "Ara",
+      historyRetention: "Son 1.000 kayıtla sınırlıdır · Temizleme yalnızca bu tarayıcıda gizler; kayıtlar korunur.",
+      showHidden: "Gizlenenleri göster", hideDisplayed: "Görünenleri gizle", timeRange: "ZAMAN ARALIĞI",
+      averageCpu: "ORT. CPU", averageRam: "ORT. RAM", connectedIps: "BAĞLI IP'LER",
+      historyProcessId: "PID / SÜREÇLER", exportJSON: "JSON dışa aktar", exportCSV: "CSV dışa aktar",
+      rdapPrivacy: "IP adresi rdap.org adresine gönderilecektir.",
+      noRecords: "Kayıt bulunamadı", tryOtherFilters: "Başka bir uygulama veya zaman aralığı deneyin.",
+      threatView: "TEHDİT ÖZETİ", alertsIntro: "Kural tarafından tetiklenen uyarılar ve ilgili uygulamalar.",
+      refresh: "Yenile", shownSecurityEvents: "Görünen güvenlik olayları", alertHistory: "Uyarı geçmişi",
+      alertRetention: "Temizleme yalnızca bu tarayıcıda gizler; kayıtlar korunur.",
+      localSecurityView: "Yerel güvenlik özeti", lanAccess: "YEREL AĞ ERİŞİMİ", connectPhone: "Telefon bağla",
+      qrInstructions: "Telefonunuzu bu ağa bağlayın ve QR kodunu tarayın.", networkAddress: "Ağ adresi",
+      qrCodeAlt: "Yerel ağ bağlantı QR kodu", qrTrustNote: "Bağlanmadan önce telefonunuzun yerel CA sertifikasına güvenmesi gerekebilir.",
+      close: "Kapat", connecting: "Bağlanıyor", connected: "Canlı", reconnecting: "Yeniden bağlanıyor",
+      agentActive: "Veri akışı etkin", agentWaiting: "Aracı bekleniyor", updatedAt: "Güncellendi {time}",
+      waitingData: "Veri bekleniyor", appCount: "{count} uygulama", unknownApp: "Bilinmeyen uygulama",
+      processCountSuffix: "{count} süreç", closeApp: "Uygulamayı kapat",
+      closeAppAria: "{app} için {count} süreci kapat",
+      confirmTerminate: "{app} için listelenen {count} sürecin tamamı kapatılacak. Kaydedilmemiş veriler kaybolabilir.",
+      processCloseFailure: "{closed} süreç kapatıldı; {failed} süreç kapatılamadı. {error}",
+      processCloseGone: "{app}: {closed} süreç kapatıldı; {gone} süreç zaten kapanmıştı.",
+      processCloseSuccess: "{app}: {closed} süreç kapatıldı.",
+      hiddenHistoryTitle: "Görünen kayıt yok", noHistoryTitle: "Kayıt bulunamadı",
+      hiddenHistoryCopy: "Temizlenen geçmiş bu tarayıcıda gizlenir; veritabanı kayıtları korunur.",
+      tryHistoryAgain: "Başka bir uygulama veya zaman aralığı deneyin.", recordCount: "{count} kayıt",
+      defaultAlertTitle: "Güvenlik uyarısı", appLabel: "Uygulama", arrivalUnknown: "Geliş zamanı bilinmiyor",
+      arrivalAt: "Geliş: {time}", warning: "UYARI", hiddenAlertsTitle: "Görünen uyarı yok",
+      noActiveAlerts: "Etkin uyarı yok", hiddenAlertsCopy: "Temizlenen uyarılar bu tarayıcıda gizlenir; uyarı geçmişi korunur.",
+      triggeredAlertsCopy: "Tetiklenen güvenlik uyarıları burada görünür.", alertCount: "{count} uyarı",
+      alertsStored: "UYARILAR KAYDEDİLDİ", systemMonitored: "SİSTEM İZLENİYOR",
+      saveFailure: "Uyarılar temizlenemedi; tarayıcı depolaması kullanılamıyor.",
+      historySaveFailure: "Geçmiş temizlenemedi; tarayıcı depolaması kullanılamıyor.",
+      invalidCredentials: "Kullanıcı adı veya şifre hatalı.", sessionExpired: "Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın.",
+      serverUnavailable: "Sunucuya bağlanılamadı. Tekrar deneyin.",
+      metricParseFailure: "Canlı veri paketi okunamadı.",
+      hiddenAlertsToast: "Uyarılar bu tarayıcıda gizlendi; kayıtlar korunuyor.",
+      restoredAlertsToast: "Gizlenen uyarılar yeniden görünür.",
+      hiddenHistoryToast: "Kullanım geçmişi bu tarayıcıda gizlendi; kayıtlar korunuyor.",
+      restoredHistoryToast: "Gizlenen kullanım geçmişi yeniden görünür.",
+      unavailableStorage: "Tarayıcı depolaması kullanılamıyor.",
+      qrUnavailable: "Bu bilgisayarda kullanılabilir bir özel ağ adresi bulunamadı.",
+      qrLoadFailure: "Bağlantı QR kodu yüklenemedi.", qrAddressLabel: "{ip} üzerinden bağlan",
+      languageTitle: "Dilinizi seçin", languageDescription: "Kontrol paneli için dili seçin.",
+      chooseNetwork: "Bir ağ arayüzü seçin", languageName: "Türkçe",
+      defenseTitle: "Aktif Savunma", defenseEyebrow: "AKTİF SAVUNMA", defensePageTitle: "Aktif Savunma ve Karantina",
+      defenseIntro: "Engellenen etkinlikleri, askıya alınan tehditleri, bekleyen çalıştırma onaylarını ve beyaz listeyi inceleyin.",
+      blockedConnectionsLabel: "ENGELLENEN BAĞLANTILAR", networkShield: "Ağ kalkanı", statusDropped: "ENGELLENDİ",
+      ransomwareSuspensionsLabel: "FİDYE YAZILIMI ASKILARI", honeypotShield: "Tuzak kalkanı", statusSuspended: "ASKIYA ALINDI",
+      pendingApprovalsLabel: "BEKLEYEN ONAYLAR", zeroTrustExecution: "Sıfır güven çalıştırma", statusActionNeeded: "İŞLEM GEREKLİ",
+      whitelistedBinariesLabel: "BEYAZ LİSTEDEKİ DOSYALAR", sha256Allowlist: "SHA-256 izin listesi", statusApproved: "ONAYLANDI",
+      pendingApprovalsTitle: "Bekleyen çalıştırma onayları", pendingApprovalsIntro: "Yönetici izin verene, reddedene veya beyaz listeye ekleyene kadar askıya alınan şüpheli süreçler.",
+      noPendingApprovals: "Bekleyen onay yok", noPendingApprovalsHint: "Yeni sıfır güven çalıştırma onayları burada görünür.",
+      ransomwareSuspensionsTitle: "Fidye yazılımı askıları", ransomwareSuspensionsIntro: "Tuzak kalkanı tarafından askıya alınan süreçler.",
+      noRansomware: "Fidye yazılımı etkinliği yok", noRansomwareHint: "Tespit edilen fidye yazılımı tetiklemeleri burada görünür.",
+      blockedNetworkTitle: "Engellenen ağ bağlantıları", blockedNetworkIntro: "Windows Filtering Platform kalkanı tarafından düşürülen trafik.",
+      noBlockedNetwork: "Engellenen bağlantı yok", noBlockedNetworkHint: "Engellenen hedefler burada görünür.",
+      executionWhitelistTitle: "Çalıştırma beyaz listesi", executionWhitelistIntro: "Onaylı SHA-256 özetleri sıfır güven çalıştırma onayını atlar.",
+      noWhitelist: "Beyaz listede dosya yok", noWhitelistHint: "Beyaz listeye eklenen uygulamalar burada görünür.",
+      recentDecisionsTitle: "Son sıfır güven kararları", recentDecisionsIntro: "En son yönetici izin ve red kararları.",
+      noDecisions: "Çalıştırma kararı yok", noDecisionsHint: "İzin ve red kararları burada görünür.",
+      sessionRequired: "Oturum gerekli", requestFailed: "İstek başarısız ({status})",
+      resumeProcess: "Süreci Devam Ettir", terminateProcess: "Süreci Sonlandır", addToWhitelist: "Beyaz Listeye Ekle",
+      allowExecution: "Çalıştırmaya İzin Ver", denyExecution: "Çalıştırmayı Reddet", removeFromWhitelist: "Kaldır",
+      confirmDefenseTerminate: "{app} (PID {pid}) kalıcı olarak sonlandırılsın mı? Kaydedilmemiş veriler kaybolabilir.",
+      confirmDefenseDeny: "{app} çalıştırılması reddedilsin ve askıya alınan süreç sonlandırılsın mı?",
+      confirmDefenseWhitelist: "{app} SHA-256 özetiyle beyaz listeye eklensin ve bu çalıştırmaya izin verilsin mi?",
+      confirmWhitelistRemove: "{app} çalıştırma beyaz listesinden kaldırılsın mı?",
+      defenseActionSuccess: "{app} için {action} tamamlandı.", whitelistRemoved: "{app} çalıştırma beyaz listesinden kaldırıldı.",
+      defenseLoadFailure: "Aktif savunma verileri yüklenemedi.", defenseActionFailure: "İşlem başarısız: {error}",
+      processFallback: "Bilinmeyen süreç", pidLabel: "PID", approvalLabel: "Onay", pathLabel: "Yol",
+      hashLabel: "SHA-256", signatureLabel: "İmza", anomaliesLabel: "PE anormallikleri",
+      targetLabel: "Hedef", triggerLabel: "Tetikleyici", entropyLabel: "Entropi", affectedLabel: "Etkilenen yollar",
+      remoteLabel: "Uzak", occurredLabel: "Oluşma", approvedLabel: "Onaylandı",
+      decisionAllowed: "İZİN VERİLDİ", decisionDenied: "REDDEDİLDİ", noneLabel: "Yok",
+      resumeAction: "Devam ettirme", terminateAction: "Sonlandırma", whitelistAction: "Beyaz liste",
+      allowAction: "İzin verme", denyAction: "Reddetme", unknownEvent: "Güvenlik olayı",
     },
   };
   const chartHistory = { cpu: [], down: [], up: [] };
@@ -126,6 +249,9 @@
   let whitelistEntries = [];
   let resolvedApprovals = new Set();
   const defenseActions = new Set();
+  let currentLanguage = readLanguage();
+  let expandedIpKey = null;
+  let expandedIpSignature = "";
   let defenseLoaded = false;
 
   const loginView = $("#loginView");
@@ -133,17 +259,76 @@
   const loginForm = $("#loginForm");
   const loginButton = $("#loginButton");
   const loginError = $("#loginError");
+  const ipPopover = $("#ipPopover");
+
+  function readLanguage() {
+    try {
+      const saved = window.localStorage.getItem(languageStorageKey);
+      return saved === "tr" ? "tr" : "en";
+    } catch (_) {
+      return "en";
+    }
+  }
+
+  function saveLanguage(lang) {
+    try {
+      window.localStorage.setItem(languageStorageKey, lang);
+    } catch (_) {
+      // Ignore storage errors and keep the in-memory language selection.
+    }
+  }
 
   function locale() {
-    return "en-US";
+    return currentLanguage === "tr" ? "tr-TR" : "en-US";
   }
 
   function t(key, values = {}) {
-    let message = messages.en[key] || key;
+    const dict = messages[currentLanguage] || messages.en;
+    let message = dict[key] ?? messages.en[key] ?? key;
     for (const [name, value] of Object.entries(values)) {
       message = message.replaceAll(`{${name}}`, String(value));
     }
     return message;
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = currentLanguage;
+    document.querySelectorAll("[data-i18n]").forEach((element) => {
+      element.textContent = t(element.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
+      element.setAttribute("placeholder", t(element.dataset.i18nPlaceholder));
+    });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+      element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel));
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((element) => {
+      element.setAttribute("title", t(element.dataset.i18nTitle));
+    });
+    document.querySelectorAll("[data-i18n-alt]").forEach((element) => {
+      element.setAttribute("alt", t(element.dataset.i18nAlt));
+    });
+    document.querySelectorAll("[data-lang-option]").forEach((element) => {
+      element.classList.toggle("active", element.dataset.langOption === currentLanguage);
+    });
+    $("#pageTitle").textContent = t(viewTitleKey(currentView));
+    $("#connectionText").textContent = t(connectionStatusKey);
+    $("#agentStatusText").textContent = t(agentStatusKey);
+    if (ipPopover) ipPopover.setAttribute("aria-label", t("ipConnections"));
+    if (expandedIpKey) {
+      const title = ipPopover.querySelector(".ip-popover-title");
+      if (title) title.textContent = t("ipConnections");
+      ipPopover.querySelectorAll(".ip-popover-item a").forEach((link) => {
+        link.textContent = t("rdapLookup");
+        link.title = t("rdapPrivacy");
+      });
+    }
+    if (!appView.hidden) {
+      renderLive();
+      renderHistory(latestSummaries);
+      renderAlerts(latestAlerts);
+      renderDefense();
+    }
   }
 
   function viewTitleKey(view) {
@@ -508,7 +693,7 @@
     if (totals.temperature === null) {
       $("#cpuTemperature").textContent = "N/A";
       $("#temperatureNote").textContent = totals.metrics.length ? t("temperatureUnavailable") : t("thermalSensor");
-      $("#temperatureStatus").textContent = "OFFLINE";
+      $("#temperatureStatus").textContent = t("offline");
     } else {
       $("#cpuTemperature").textContent = prettyNumber(totals.temperature, 1);
       $("#temperatureNote").textContent = t("thermalSensor");
@@ -613,9 +798,9 @@
     context.textAlign = "left";
     context.textBaseline = "bottom";
     context.fillStyle = "#5e6d84";
-    context.fillText("60 sec ago", padding.left, height - 2);
+    context.fillText(t("chartStart"), padding.left, height - 2);
     context.textAlign = "right";
-    context.fillText("now", width - padding.right, height - 2);
+    context.fillText(t("chartNow"), width - padding.right, height - 2);
   }
 
   function renderProcessTable(metrics) {
@@ -660,7 +845,8 @@
       appendCell(row, prettyBytes(group.disk_read_bytes_per_sec, true), "numeric-cell");
       appendCell(row, prettyBytes(group.disk_write_bytes_per_sec, true), "numeric-cell");
       const ipCell = document.createElement("td");
-      appendIpCell(ipCell, group.remote_ips);
+      const liveIpKey = `live:${String(group.app_name || "").toLowerCase()}`;
+      appendIpCell(ipCell, group.remote_ips, liveIpKey);
       row.append(ipCell);
       if (processTerminationEnabled) {
         const actionCell = document.createElement("td");
@@ -681,9 +867,92 @@
     }
     $("#visibleProcessCount").textContent = String(filtered.length);
     $("#emptyProcesses").hidden = filtered.length !== 0;
+
+    if (expandedIpKey && expandedIpKey.startsWith("live:")) {
+      const matched = filtered.find((group) => `live:${String(group.app_name || "").toLowerCase()}` === expandedIpKey);
+      const anchor = matched ? body.querySelector(`button.ip-more[data-ip-key="${CSS.escape(expandedIpKey)}"]`) : null;
+      if (matched && anchor && matched.remote_ips.length > 2) {
+        updateIpPopoverContent(matched.remote_ips);
+        positionIpPopover(anchor);
+      } else {
+        closeIpPopover();
+      }
+    }
   }
 
-  function appendIpCell(cell, values) {
+  function closeIpPopover() {
+    expandedIpKey = null;
+    expandedIpSignature = "";
+    if (ipPopover) ipPopover.hidden = true;
+    document.querySelectorAll("button.ip-more[aria-expanded='true']").forEach((btn) => {
+      btn.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  function positionIpPopover(anchor) {
+    if (!anchor || !ipPopover || ipPopover.hidden) return;
+    const bounds = anchor.getBoundingClientRect();
+    const width = Math.min(340, window.innerWidth - 24);
+    ipPopover.style.left = `${Math.max(12, Math.min(bounds.left, window.innerWidth - width - 12))}px`;
+    const height = Math.min(ipPopover.getBoundingClientRect().height || 240, window.innerHeight - 24);
+    const spaceBelow = window.innerHeight - bounds.bottom - 12;
+    const top = spaceBelow >= height + 6
+      ? bounds.bottom + 6
+      : Math.max(12, bounds.top - height - 6);
+    ipPopover.style.top = `${top}px`;
+  }
+
+  function updateIpPopoverContent(ips) {
+    const signature = `${currentLanguage}|${ips.join("\0")}`;
+    if (signature === expandedIpSignature && ipPopover.childElementCount > 0) return;
+    const previousScroll = ipPopover.scrollTop;
+    expandedIpSignature = signature;
+
+    const title = document.createElement("strong");
+    title.className = "ip-popover-title";
+    title.textContent = t("ipConnections");
+    const ipList = document.createElement("ul");
+    ipList.className = "ip-popover-list";
+    for (const ip of ips) {
+      const item = document.createElement("li");
+      item.className = "ip-popover-item";
+      const details = document.createElement("div");
+      const address = document.createElement("span");
+      address.className = "ip-popover-address";
+      address.textContent = ip;
+      details.append(address);
+      const providerKey = knownIpProviders.get(ip);
+      if (providerKey) {
+        const provider = document.createElement("small");
+        provider.className = "ip-popover-provider";
+        provider.textContent = t(providerKey);
+        details.append(provider);
+      }
+      const lookup = document.createElement("a");
+      lookup.href = `https://rdap.org/ip/${encodeURIComponent(ip)}`;
+      lookup.target = "_blank";
+      lookup.rel = "noopener noreferrer";
+      lookup.textContent = t("rdapLookup");
+      lookup.title = t("rdapPrivacy");
+      item.append(details, lookup);
+      ipList.append(item);
+    }
+    ipPopover.replaceChildren(title, ipList);
+    ipPopover.scrollTop = previousScroll;
+  }
+
+  function openIpPopover(rowKey, ips, anchor) {
+    document.querySelectorAll("button.ip-more[aria-expanded='true']").forEach((btn) => {
+      if (btn !== anchor) btn.setAttribute("aria-expanded", "false");
+    });
+    expandedIpKey = rowKey;
+    anchor.setAttribute("aria-expanded", "true");
+    updateIpPopoverContent(ips);
+    ipPopover.hidden = false;
+    positionIpPopover(anchor);
+  }
+
+  function appendIpCell(cell, values, rowKey = "") {
     const ips = Array.isArray(values) ? values : [];
     const list = document.createElement("div");
     list.className = "ip-list";
@@ -711,62 +980,18 @@
       const more = document.createElement("button");
       more.className = "ip-more";
       more.type = "button";
+      more.dataset.ipKey = rowKey;
       more.textContent = t("moreIps", { count: ips.length - 2 });
-      more.setAttribute("aria-expanded", "false");
-
-      const popover = document.createElement("div");
-      popover.className = "ip-popover";
-      popover.setAttribute("popover", "auto");
-      const title = document.createElement("strong");
-      title.className = "ip-popover-title";
-      title.textContent = t("ipConnections");
-      const ipList = document.createElement("ul");
-      ipList.className = "ip-popover-list";
-      for (const ip of ips) {
-        const item = document.createElement("li");
-        item.className = "ip-popover-item";
-        const details = document.createElement("div");
-        const address = document.createElement("span");
-        address.className = "ip-popover-address";
-        address.textContent = ip;
-        details.append(address);
-        const providerKey = knownIpProviders.get(ip);
-        if (providerKey) {
-          const provider = document.createElement("small");
-          provider.className = "ip-popover-provider";
-          provider.textContent = t(providerKey);
-          details.append(provider);
-        }
-        const lookup = document.createElement("a");
-        lookup.href = `https://rdap.org/ip/${encodeURIComponent(ip)}`;
-        lookup.target = "_blank";
-        lookup.rel = "noopener noreferrer";
-        lookup.textContent = t("rdapLookup");
-        lookup.title = t("rdapPrivacy");
-        item.append(details, lookup);
-        ipList.append(item);
-      }
-      popover.append(title, ipList);
-      popover.addEventListener("toggle", () => {
-        more.setAttribute("aria-expanded", popover.matches(":popover-open") ? "true" : "false");
-      });
-      more.addEventListener("click", () => {
-        if (popover.matches(":popover-open")) {
-          popover.hidePopover();
+      more.setAttribute("aria-expanded", expandedIpKey === rowKey ? "true" : "false");
+      more.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (expandedIpKey === rowKey && !ipPopover.hidden) {
+          closeIpPopover();
           return;
         }
-        const bounds = more.getBoundingClientRect();
-        const width = Math.min(340, window.innerWidth - 24);
-        popover.style.left = `${Math.max(12, Math.min(bounds.left, window.innerWidth - width - 12))}px`;
-        popover.showPopover();
-        const height = Math.min(popover.getBoundingClientRect().height, window.innerHeight - 24);
-        const spaceBelow = window.innerHeight - bounds.bottom - 12;
-        const top = spaceBelow >= height + 6
-          ? bounds.bottom + 6
-          : Math.max(12, bounds.top - height - 6);
-        popover.style.top = `${top}px`;
+        openIpPopover(rowKey, ips, more);
       });
-      list.append(more, popover);
+      list.append(more);
     }
     if (!ips.length) list.textContent = "—";
     cell.append(list);
@@ -901,6 +1126,27 @@
     button.addEventListener("click", () => switchView(button.dataset.view));
   });
   $("#qrButton").addEventListener("click", openConnectDialog);
+  $("#languageToggle").addEventListener("click", () => {
+    currentLanguage = currentLanguage === "en" ? "tr" : "en";
+    saveLanguage(currentLanguage);
+    applyLanguage();
+  });
+  document.addEventListener("click", (event) => {
+    if (!expandedIpKey || ipPopover.hidden) return;
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest("#ipPopover") || event.target.closest("button.ip-more")) return;
+    closeIpPopover();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && expandedIpKey) closeIpPopover();
+  });
+  window.addEventListener("scroll", (event) => {
+    if (!expandedIpKey || ipPopover.hidden) return;
+    if (event.target === ipPopover) return;
+    const anchor = document.querySelector(`button.ip-more[data-ip-key="${CSS.escape(expandedIpKey)}"]`);
+    if (anchor) positionIpPopover(anchor);
+    else closeIpPopover();
+  }, true);
   $("#connectAddress").addEventListener("change", updateConnectQr);
   $("#closeConnectDialog").addEventListener("click", () => $("#connectDialog").close());
   $("#connectDialog").addEventListener("click", (event) => {
@@ -926,6 +1172,7 @@
   });
 
   function switchView(view) {
+    closeIpPopover();
     currentView = view;
     document.querySelectorAll("[data-view]").forEach((button) => {
       button.classList.toggle("active", button.dataset.view === view);
@@ -987,7 +1234,8 @@
         ? "N/A"
         : `${prettyNumber(summary.avg_cpu_temperature_c, 1)}°C`, "numeric-cell");
       const ipCell = document.createElement("td");
-      appendIpCell(ipCell, summary.remote_ips);
+      const historyIpKey = `history:${summary.window_start || ""}:${String(summary.app_name || "").toLowerCase()}`;
+      appendIpCell(ipCell, summary.remote_ips, historyIpKey);
       row.append(ipCell);
       rows.append(row);
     }
@@ -1546,6 +1794,7 @@
     $("#clock").textContent = new Date().toLocaleTimeString(locale());
   }, 1000);
 
+  applyLanguage();
   loginView.hidden = false;
   appView.hidden = true;
   checkSession();

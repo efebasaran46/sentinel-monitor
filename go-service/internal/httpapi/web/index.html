@@ -14,56 +14,56 @@
       <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 40 40"><path d="M20 3 34 8v10c0 9-5.8 15.2-14 19C11.8 33.2 6 27 6 18V8l14-5Z"/><path d="m13.5 20 4.2 4.2 9-9"/></svg>
       </div>
-      <p class="eyebrow">SYSTEM SECURITY CENTER</p>
-      <h1 id="loginTitle">Welcome back</h1>
-      <p class="muted auth-copy">Sign in to access the live system overview.</p>
+      <p class="eyebrow" data-i18n="securityCenter">SYSTEM SECURITY CENTER</p>
+      <h1 id="loginTitle" data-i18n="welcomeBack">Welcome back</h1>
+      <p class="muted auth-copy" data-i18n="loginIntro">Sign in to access the live system overview.</p>
       <form id="loginForm" class="login-form">
-        <label for="username">Username</label>
+        <label for="username" data-i18n="username">Username</label>
         <input id="username" name="username" autocomplete="username" required autofocus>
-        <label for="password">Password</label>
+        <label for="password" data-i18n="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
         <p id="loginError" class="form-error" role="alert" hidden></p>
         <button id="loginButton" class="button button-primary button-wide" type="submit">
-          <span>Sign in securely</span><span aria-hidden="true">→</span>
+          <span data-i18n="secureLogin">Sign in securely</span><span aria-hidden="true">→</span>
         </button>
       </form>
     </section>
-    <p class="auth-version">SENTINEL <span>·</span> <span>WINDOWS MONITOR</span></p>
+    <p class="auth-version">SENTINEL <span>·</span> <span data-i18n="windowsMonitor">WINDOWS MONITOR</span></p>
   </main>
 
   <div id="appView" class="app-shell" hidden>
     <aside class="sidebar">
-      <a class="brand" href="/" aria-label="Sentinel home">
+      <a class="brand" href="/" aria-label="Sentinel home" data-i18n-aria-label="home">
         <span class="brand-mark brand-mark-small" aria-hidden="true">
           <svg viewBox="0 0 40 40"><path d="M20 3 34 8v10c0 9-5.8 15.2-14 19C11.8 33.2 6 27 6 18V8l14-5Z"/><path d="m13.5 20 4.2 4.2 9-9"/></svg>
         </span>
-        <span><strong>sentinel</strong><small>SECURITY MONITOR</small></span>
+        <span><strong>sentinel</strong><small data-i18n="securityMonitor">SECURITY MONITOR</small></span>
       </a>
-      <p class="nav-caption">WORKSPACE</p>
-      <nav class="main-nav" aria-label="Main navigation">
+      <p class="nav-caption" data-i18n="workspace">WORKSPACE</p>
+      <nav class="main-nav" aria-label="Main navigation" data-i18n-aria-label="mainNavigation">
         <button class="nav-item active" data-view="live" type="button">
-          <span class="nav-icon" aria-hidden="true">◉</span><span>Live monitoring</span>
+          <span class="nav-icon" aria-hidden="true">◉</span><span data-i18n="liveMonitoring">Live monitoring</span>
         </button>
         <button class="nav-item" data-view="history" type="button">
-          <span class="nav-icon" aria-hidden="true">◷</span><span>Usage history</span>
+          <span class="nav-icon" aria-hidden="true">◷</span><span data-i18n="usageHistory">Usage history</span>
         </button>
         <button class="nav-item" data-view="alerts" type="button">
-          <span class="nav-icon" aria-hidden="true">◇</span><span>Security alerts</span>
+          <span class="nav-icon" aria-hidden="true">◇</span><span data-i18n="securityAlerts">Security alerts</span>
           <span id="alertNavCount" class="nav-count" hidden>0</span>
         </button>
         <button class="nav-item" data-view="defense" type="button">
-          <span class="nav-icon" aria-hidden="true">⛨</span><span>Active Defense</span>
+          <span class="nav-icon" aria-hidden="true">⛨</span><span data-i18n="defenseTitle">Active Defense</span>
           <span id="defenseNavCount" class="nav-count" hidden>0</span>
         </button>
       </nav>
       <div class="sidebar-bottom">
         <div class="agent-card">
           <span class="agent-icon" aria-hidden="true">⌘</span>
-          <div><strong>Windows agent</strong><small id="agentStatusText">Waiting for connection</small></div>
+          <div><strong data-i18n="windowsAgent">Windows agent</strong><small id="agentStatusText">Waiting for connection</small></div>
           <span id="agentStatusDot" class="status-dot status-dot-muted"></span>
         </div>
         <button id="logoutButton" class="logout-button" type="button">
-          <span aria-hidden="true">↪</span> <span>Sign out</span>
+          <span aria-hidden="true">↪</span> <span data-i18n="logout">Sign out</span>
         </button>
       </div>
     </aside>
@@ -75,118 +75,119 @@
             <svg viewBox="0 0 40 40"><path d="M20 3 34 8v10c0 9-5.8 15.2-14 19C11.8 33.2 6 27 6 18V8l14-5Z"/><path d="m13.5 20 4.2 4.2 9-9"/></svg>
           </span><strong>sentinel</strong>
         </div>
-        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="pageTitle">Live monitoring</strong></div>
+        <div class="breadcrumb"><span data-i18n="workspaceTitle">Workspace</span><b>/</b><strong id="pageTitle">Live monitoring</strong></div>
         <div class="topbar-right">
           <span class="live-pill"><span id="connectionDot" class="status-dot status-dot-muted"></span><span id="connectionText">Connecting</span></span>
           <span class="topbar-divider"></span>
           <span id="clock" class="clock">--:--:--</span>
-          <button id="qrButton" class="utility-button" type="button" title="Connect from a phone" aria-label="Connect from a phone"><span aria-hidden="true">▦</span><span>Phone QR</span></button>
-          <button id="mobileLogoutButton" class="icon-button mobile-logout" type="button" aria-label="Sign out">↪</button>
+          <button id="qrButton" class="utility-button" type="button" title="Connect from a phone" aria-label="Connect from a phone" data-i18n-title="connectPhone" data-i18n-aria-label="connectPhone"><span aria-hidden="true">▦</span><span data-i18n="phoneQr">Phone QR</span></button>
+          <button id="languageToggle" class="utility-button lang-button" type="button" title="Language / Dil" aria-label="Language / Dil" data-i18n-title="changeLanguage" data-i18n-aria-label="changeLanguage"><span class="lang-option active" data-lang-option="en">EN</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-option" data-lang-option="tr">TR</span></button>
+          <button id="mobileLogoutButton" class="icon-button mobile-logout" type="button" aria-label="Sign out" data-i18n-aria-label="logout">↪</button>
         </div>
       </header>
 
       <div class="content-wrap">
         <section id="livePanel" class="view-panel">
           <div class="page-heading">
-            <div><p class="eyebrow">SYSTEM OVERVIEW</p><h1>Live monitoring</h1>
-              <p class="muted">Track application activity and resource use in real time.</p></div>
+            <div><p class="eyebrow" data-i18n="systemOverview">SYSTEM OVERVIEW</p><h1 data-i18n="liveMonitoring">Live monitoring</h1>
+              <p class="muted" data-i18n="liveIntro">Track application activity and resource use in real time.</p></div>
             <div class="updated-label"><span class="pulse-dot"></span><span id="lastUpdated">Waiting for data</span></div>
           </div>
 
           <div class="metrics-grid">
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-cpu">⌁</span><span class="metric-label">TOTAL CPU</span><span class="metric-unit">%</span></div>
+              <div class="metric-top"><span class="metric-icon icon-cpu">⌁</span><span class="metric-label" data-i18n="totalCpu">TOTAL CPU</span><span class="metric-unit">%</span></div>
               <div class="metric-value"><strong id="totalCpu">0.0</strong><span>%</span></div>
-              <div class="metric-foot"><span class="metric-note">Application total</span><span id="processCount">0 applications</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="applicationTotal">Application total</span><span id="processCount">0 applications</span></div>
             </article>
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-memory">▤</span><span class="metric-label">TOTAL RAM</span><span class="metric-unit">MiB</span></div>
-              <div class="metric-value"><strong id="totalRam">0</strong><span>MiB</span></div>
-              <div class="metric-foot"><span class="metric-note">Used across the system</span><span id="ramGb">0.00 GiB</span></div>
-            </article>
-            <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-down">↓</span><span class="metric-label">DOWNLOAD SPEED</span><span class="metric-unit">/ sec</span></div>
-              <div class="metric-value"><strong id="totalDownload">0</strong><span id="downloadUnit">B/s</span></div>
-              <div class="metric-foot"><span class="metric-note">All applications</span><span class="metric-live">LIVE</span></div>
-            </article>
-            <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-up">↑</span><span class="metric-label">UPLOAD SPEED</span><span class="metric-unit">/ sec</span></div>
-              <div class="metric-value"><strong id="totalUpload">0</strong><span id="uploadUnit">B/s</span></div>
-              <div class="metric-foot"><span class="metric-note">All applications</span><span class="metric-live">LIVE</span></div>
-            </article>
-            <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-disk">◫</span><span class="metric-label">SYSTEM DISK</span><span class="metric-unit">%</span></div>
-              <div class="metric-value"><strong id="totalDisk">0.0</strong><span>%</span></div>
-              <div class="metric-foot"><span class="metric-note">System drive usage</span><span class="metric-live">LIVE</span></div>
-            </article>
-            <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-temp">°</span><span class="metric-label">CPU TEMPERATURE</span><span class="metric-unit">°C</span></div>
+              <div class="metric-top"><span class="metric-icon icon-temp">°</span><span class="metric-label" data-i18n="cpuTemperature">CPU TEMPERATURE</span><span class="metric-unit">°C</span></div>
               <div class="metric-value"><strong id="cpuTemperature">N/A</strong><span>°C</span></div>
               <div class="metric-foot"><span class="metric-note" id="temperatureNote">WMI thermal sensor</span><span class="metric-live" id="temperatureStatus">LIVE</span></div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span class="metric-icon icon-memory">▤</span><span class="metric-label" data-i18n="totalRam">TOTAL RAM</span><span class="metric-unit">MiB</span></div>
+              <div class="metric-value"><strong id="totalRam">0</strong><span>MiB</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="systemUsed">Used across the system</span><span id="ramGb">0.00 GiB</span></div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span class="metric-icon icon-disk">◫</span><span class="metric-label" data-i18n="systemDisk">SYSTEM DISK</span><span class="metric-unit">%</span></div>
+              <div class="metric-value"><strong id="totalDisk">0.0</strong><span>%</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="systemDriveUsage">System drive usage</span><span class="metric-live" data-i18n="live">LIVE</span></div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span class="metric-icon icon-down">↓</span><span class="metric-label" data-i18n="downloadSpeed">DOWNLOAD SPEED</span><span class="metric-unit" data-i18n="perSecond">/ sec</span></div>
+              <div class="metric-value"><strong id="totalDownload">0</strong><span id="downloadUnit">B/s</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="allApplications">All applications</span><span class="metric-live" data-i18n="live">LIVE</span></div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span class="metric-icon icon-up">↑</span><span class="metric-label" data-i18n="uploadSpeed">UPLOAD SPEED</span><span class="metric-unit" data-i18n="perSecond">/ sec</span></div>
+              <div class="metric-value"><strong id="totalUpload">0</strong><span id="uploadUnit">B/s</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="allApplications">All applications</span><span class="metric-live" data-i18n="live">LIVE</span></div>
             </article>
           </div>
 
           <div class="charts-grid">
             <article class="panel chart-panel">
-              <div class="panel-heading"><div><h2>CPU usage</h2><p class="muted">Last 60 seconds</p></div><span class="legend"><i class="legend-cpu"></i> CPU %</span></div>
-              <canvas id="cpuChart" aria-label="CPU usage over the last 60 seconds"></canvas>
+              <div class="panel-heading"><div><h2 data-i18n="cpuUsage">CPU usage</h2><p class="muted" data-i18n="last60Seconds">Last 60 seconds</p></div><span class="legend"><i class="legend-cpu"></i> <span>CPU %</span></span></div>
+              <canvas id="cpuChart" aria-label="CPU usage over the last 60 seconds" data-i18n-aria-label="cpuChartLabel"></canvas>
             </article>
             <article class="panel chart-panel">
-              <div class="panel-heading"><div><h2>Network traffic</h2><p class="muted">Transfer per second</p></div><span class="legend"><i class="legend-down"></i> Downloaded <i class="legend-up"></i> Uploaded</span></div>
-              <canvas id="networkChart" aria-label="Network traffic over the last 60 seconds"></canvas>
+              <div class="panel-heading"><div><h2 data-i18n="networkTraffic">Network traffic</h2><p class="muted" data-i18n="perSecondTransfer">Transfer per second</p></div><span class="legend"><i class="legend-down"></i> <span data-i18n="downloaded">Downloaded</span> <i class="legend-up"></i> <span data-i18n="uploaded">Uploaded</span></span></div>
+              <canvas id="networkChart" aria-label="Network traffic over the last 60 seconds" data-i18n-aria-label="networkChartLabel"></canvas>
             </article>
           </div>
 
           <section class="panel process-panel">
             <div class="panel-heading process-heading">
-              <div><h2>Running applications</h2><p class="muted"><span id="visibleProcessCount">0</span> applications shown</p></div>
-              <label class="search-box"><span aria-hidden="true">⌕</span><input id="processSearch" type="search" placeholder="Search application or IP…" autocomplete="off"></label>
+              <div><h2 data-i18n="runningApplications">Running applications</h2><p class="muted"><span id="visibleProcessCount">0</span> <span data-i18n="applicationsShown">applications shown</span></p></div>
+              <label class="search-box"><span aria-hidden="true">⌕</span><input id="processSearch" type="search" placeholder="Search application or IP…" data-i18n-placeholder="searchAppIp" autocomplete="off"></label>
             </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead><tr>
-                  <th><button data-sort="app_name" type="button">APPLICATION <span class="sort-mark">↕</span></button></th>
+                  <th><button data-sort="app_name" type="button"><span data-i18n="application">APPLICATION</span> <span class="sort-mark">↕</span></button></th>
                   <th><button data-sort="pid" type="button">PID <span class="sort-mark">↕</span></button></th>
                   <th><button data-sort="cpu_percent" type="button">CPU <span class="sort-mark">↕</span></button></th>
                   <th><button data-sort="ram_mb" type="button">RAM <span class="sort-mark">↕</span></button></th>
-                  <th><button data-sort="bytes_recv" type="button">DOWNLOADED / SEC <span class="sort-mark">↕</span></button></th>
-                  <th><button data-sort="bytes_sent" type="button">UPLOADED / SEC <span class="sort-mark">↕</span></button></th>
-                  <th><button data-sort="disk_read_bytes_per_sec" type="button">DISK READ / SEC <span class="sort-mark">↕</span></button></th>
-                  <th><button data-sort="disk_write_bytes_per_sec" type="button">DISK WRITE / SEC <span class="sort-mark">↕</span></button></th>
-                  <th>REMOTE IP ADDRESSES</th>
-                  <th id="terminationHeader" hidden>ACTION</th>
+                  <th><button data-sort="bytes_recv" type="button"><span data-i18n="downloadedPerSecond">DOWNLOADED / SEC</span> <span class="sort-mark">↕</span></button></th>
+                  <th><button data-sort="bytes_sent" type="button"><span data-i18n="uploadedPerSecond">UPLOADED / SEC</span> <span class="sort-mark">↕</span></button></th>
+                  <th><button data-sort="disk_read_bytes_per_sec" type="button"><span data-i18n="diskReadPerSecond">DISK READ / SEC</span> <span class="sort-mark">↕</span></button></th>
+                  <th><button data-sort="disk_write_bytes_per_sec" type="button"><span data-i18n="diskWritePerSecond">DISK WRITE / SEC</span> <span class="sort-mark">↕</span></button></th>
+                  <th data-i18n="remoteIpAddresses">REMOTE IP ADDRESSES</th>
+                  <th id="terminationHeader" data-i18n="action" hidden>ACTION</th>
                 </tr></thead>
                 <tbody id="processRows"></tbody>
               </table>
-              <div id="emptyProcesses" class="empty-state"><span class="empty-icon">⌁</span><strong>No process data yet</strong><span>Live metrics appear here when the C++ agent connects.</span></div>
+              <div id="emptyProcesses" class="empty-state"><span class="empty-icon">⌁</span><strong data-i18n="noProcessData">No process data yet</strong><span data-i18n="agentConnectHint">Live metrics appear here when the C++ agent connects.</span></div>
             </div>
           </section>
         </section>
 
         <section id="historyPanel" class="view-panel" hidden>
           <div class="page-heading">
-            <div><p class="eyebrow">HISTORICAL DATA</p><h1>Usage history</h1>
-              <p class="muted">Review minute-by-minute resource and network summaries.</p></div>
+            <div><p class="eyebrow" data-i18n="historicalData">HISTORICAL DATA</p><h1 data-i18n="usageHistory">Usage history</h1>
+              <p class="muted" data-i18n="historyIntro">Review minute-by-minute resource and network summaries.</p></div>
           </div>
           <section class="panel history-panel">
             <div class="filter-bar">
-              <label class="filter-field"><span>Application name</span><input id="historyApp" type="search" placeholder="All applications"></label>
-              <label class="filter-field"><span>From</span><input id="historyFrom" type="datetime-local"></label>
-              <label class="filter-field"><span>To</span><input id="historyTo" type="datetime-local"></label>
-              <button id="historySearch" class="button button-primary" type="button">Search</button>
+              <label class="filter-field"><span data-i18n="applicationName">Application name</span><input id="historyApp" type="search" placeholder="All applications" data-i18n-placeholder="allApplications"></label>
+              <label class="filter-field"><span data-i18n="from">From</span><input id="historyFrom" type="datetime-local"></label>
+              <label class="filter-field"><span data-i18n="to">To</span><input id="historyTo" type="datetime-local"></label>
+              <button id="historySearch" class="button button-primary" type="button" data-i18n="search">Search</button>
             </div>
             <div class="history-summary">
-              <div><strong id="historyCount">0 records</strong><span id="historyRange" class="muted">Limited to the latest 1,000 records · Clearing only hides entries in this browser; records are retained.</span></div>
+              <div><strong id="historyCount">0 records</strong><span id="historyRange" class="muted" data-i18n="historyRetention">Limited to the latest 1,000 records · Clearing only hides entries in this browser; records are retained.</span></div>
               <div class="alert-actions">
-                <button id="restoreDismissedHistory" class="button button-secondary" type="button" hidden>Show hidden</button>
-                <button id="exportHistoryJSON" class="button button-secondary" type="button" disabled>Export JSON</button>
-                <button id="exportHistoryCSV" class="button button-secondary" type="button" disabled>Export CSV</button>
-                <button id="clearHistory" class="button button-secondary" type="button">Hide displayed</button>
+                <button id="restoreDismissedHistory" class="button button-secondary" type="button" data-i18n="showHidden" hidden>Show hidden</button>
+                <button id="exportHistoryJSON" class="button button-secondary" type="button" data-i18n="exportJSON" disabled>Export JSON</button>
+                <button id="exportHistoryCSV" class="button button-secondary" type="button" data-i18n="exportCSV" disabled>Export CSV</button>
+                <button id="clearHistory" class="button button-secondary" type="button" data-i18n="hideDisplayed">Hide displayed</button>
               </div>
             </div>
             <div class="table-wrap">
               <table class="data-table history-table">
-                <thead><tr><th>TIME RANGE</th><th>APPLICATION</th><th>PID / PROCESSES</th><th>AVG. CPU</th><th>AVG. RAM</th><th>DOWNLOADED</th><th>UPLOADED</th><th>AVG. DISK R/W</th><th>AVG. TEMP</th><th>CONNECTED IPs</th></tr></thead>
+                <thead><tr><th data-i18n="timeRange">TIME RANGE</th><th data-i18n="application">APPLICATION</th><th data-i18n="historyProcessId">PID / PROCESSES</th><th data-i18n="averageCpu">AVG. CPU</th><th data-i18n="averageRam">AVG. RAM</th><th data-i18n="downloadedHeader">DOWNLOADED</th><th data-i18n="uploadedHeader">UPLOADED</th><th data-i18n="averageDisk">AVG. DISK R/W</th><th data-i18n="averageTemp">AVG. TEMP</th><th data-i18n="connectedIps">CONNECTED IPs</th></tr></thead>
                 <tbody id="historyRows"></tbody>
               </table>
               <div id="emptyHistory" class="empty-state" hidden><span class="empty-icon">◷</span><strong>No records found</strong><span>Try another application or time range.</span></div>
@@ -196,21 +197,21 @@
 
         <section id="alertsPanel" class="view-panel" hidden>
           <div class="page-heading">
-            <div><p class="eyebrow">THREAT OVERVIEW</p><h1>Security alerts</h1>
-              <p class="muted">Rule-triggered alerts and the related applications.</p></div>
-            <button id="refreshAlerts" class="button button-secondary" type="button"><span aria-hidden="true">↻</span> <span>Refresh</span></button>
+            <div><p class="eyebrow" data-i18n="threatView">THREAT OVERVIEW</p><h1 data-i18n="securityAlerts">Security alerts</h1>
+              <p class="muted" data-i18n="alertsIntro">Rule-triggered alerts and the related applications.</p></div>
+            <button id="refreshAlerts" class="button button-secondary" type="button"><span aria-hidden="true">↻</span> <span data-i18n="refresh">Refresh</span></button>
           </div>
           <div id="alertSummary" class="alert-summary-card">
             <span class="alert-summary-icon">◇</span>
-            <div><strong id="alertTotal">0 alerts</strong><span class="muted">Visible security events</span></div>
+            <div><strong id="alertTotal">0 alerts</strong><span class="muted" data-i18n="shownSecurityEvents">Visible security events</span></div>
             <span id="alertHealth" class="health-label">SYSTEM MONITORED</span>
           </div>
           <section class="panel alerts-panel">
             <div class="panel-heading alert-list-heading">
-              <div><h2>Alert history</h2><p class="muted">Clearing only hides entries in this browser; records are retained.</p></div>
+              <div><h2 data-i18n="alertHistory">Alert history</h2><p class="muted" data-i18n="alertRetention">Clearing only hides entries in this browser; records are retained.</p></div>
               <div class="alert-actions">
-                <button id="restoreDismissedAlerts" class="button button-secondary" type="button" hidden>Show hidden</button>
-                <button id="clearAlerts" class="button button-secondary" type="button">Hide displayed</button>
+                <button id="restoreDismissedAlerts" class="button button-secondary" type="button" data-i18n="showHidden" hidden>Show hidden</button>
+                <button id="clearAlerts" class="button button-secondary" type="button" data-i18n="hideDisplayed">Hide displayed</button>
               </div>
             </div>
             <div id="alertRows" class="alert-list"></div>
@@ -220,93 +221,94 @@
 
         <section id="defensePanel" class="view-panel" hidden>
           <div class="page-heading">
-            <div><p class="eyebrow">ACTIVE DEFENSE</p><h1>Active Defense &amp; Quarantine</h1>
-              <p class="muted">Review blocked activity, suspended threats, pending execution approvals, and the execution whitelist.</p></div>
-            <button id="refreshDefense" class="button button-secondary" type="button"><span aria-hidden="true">↻</span> <span>Refresh</span></button>
+            <div><p class="eyebrow" data-i18n="defenseEyebrow">ACTIVE DEFENSE</p><h1 data-i18n="defensePageTitle">Active Defense &amp; Quarantine</h1>
+              <p class="muted" data-i18n="defenseIntro">Review blocked activity, suspended threats, pending execution approvals, and the execution whitelist.</p></div>
+            <button id="refreshDefense" class="button button-secondary" type="button"><span aria-hidden="true">↻</span> <span data-i18n="refresh">Refresh</span></button>
           </div>
 
           <div class="defense-summary-grid">
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-down">⊘</span><span class="metric-label">BLOCKED CONNECTIONS</span></div>
+              <div class="metric-top"><span class="metric-icon icon-down">⊘</span><span class="metric-label" data-i18n="blockedConnectionsLabel">BLOCKED CONNECTIONS</span></div>
               <div class="metric-value"><strong id="blockedCount">0</strong></div>
-              <div class="metric-foot"><span class="metric-note">Network shield</span><span class="metric-live">DROPPED</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="networkShield">Network shield</span><span class="metric-live" data-i18n="statusDropped">DROPPED</span></div>
             </article>
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-cpu">⛨</span><span class="metric-label">RANSOMWARE SUSPENSIONS</span></div>
+              <div class="metric-top"><span class="metric-icon icon-cpu">⛨</span><span class="metric-label" data-i18n="ransomwareSuspensionsLabel">RANSOMWARE SUSPENSIONS</span></div>
               <div class="metric-value"><strong id="ransomwareCount">0</strong></div>
-              <div class="metric-foot"><span class="metric-note">Honeypot shield</span><span class="metric-live">SUSPENDED</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="honeypotShield">Honeypot shield</span><span class="metric-live" data-i18n="statusSuspended">SUSPENDED</span></div>
             </article>
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-up">!</span><span class="metric-label">PENDING APPROVALS</span></div>
+              <div class="metric-top"><span class="metric-icon icon-up">!</span><span class="metric-label" data-i18n="pendingApprovalsLabel">PENDING APPROVALS</span></div>
               <div class="metric-value"><strong id="pendingCount">0</strong></div>
-              <div class="metric-foot"><span class="metric-note">Zero-trust execution</span><span class="metric-live">ACTION NEEDED</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="zeroTrustExecution">Zero-trust execution</span><span class="metric-live" data-i18n="statusActionNeeded">ACTION NEEDED</span></div>
             </article>
             <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-memory">✓</span><span class="metric-label">WHITELISTED BINARIES</span></div>
+              <div class="metric-top"><span class="metric-icon icon-memory">✓</span><span class="metric-label" data-i18n="whitelistedBinariesLabel">WHITELISTED BINARIES</span></div>
               <div class="metric-value"><strong id="whitelistCount">0</strong></div>
-              <div class="metric-foot"><span class="metric-note">SHA-256 allowlist</span><span class="metric-live">APPROVED</span></div>
+              <div class="metric-foot"><span class="metric-note" data-i18n="sha256Allowlist">SHA-256 allowlist</span><span class="metric-live" data-i18n="statusApproved">APPROVED</span></div>
             </article>
           </div>
 
           <section class="panel defense-panel">
             <div class="panel-heading defense-heading">
-              <div><h2>Pending execution approvals</h2><p class="muted">Suspicious processes suspended until an administrator allows, denies, or whitelists them.</p></div>
+              <div><h2 data-i18n="pendingApprovalsTitle">Pending execution approvals</h2><p class="muted" data-i18n="pendingApprovalsIntro">Suspicious processes suspended until an administrator allows, denies, or whitelists them.</p></div>
             </div>
             <div id="pendingApprovalList" class="defense-list"></div>
-            <div id="emptyPendingApprovals" class="empty-state"><span class="empty-icon">✓</span><strong>No pending approvals</strong><span>New zero-trust execution approvals appear here.</span></div>
+            <div id="emptyPendingApprovals" class="empty-state"><span class="empty-icon">✓</span><strong data-i18n="noPendingApprovals">No pending approvals</strong><span data-i18n="noPendingApprovalsHint">New zero-trust execution approvals appear here.</span></div>
           </section>
 
           <div class="defense-columns">
             <section class="panel defense-panel">
               <div class="panel-heading defense-heading">
-                <div><h2>Ransomware suspensions</h2><p class="muted">Processes suspended by the honeypot shield.</p></div>
+                <div><h2 data-i18n="ransomwareSuspensionsTitle">Ransomware suspensions</h2><p class="muted" data-i18n="ransomwareSuspensionsIntro">Processes suspended by the honeypot shield.</p></div>
               </div>
               <div id="ransomwareList" class="defense-list"></div>
-              <div id="emptyRansomware" class="empty-state"><span class="empty-icon">✓</span><strong>No ransomware activity</strong><span>Detected ransomware triggers appear here.</span></div>
+              <div id="emptyRansomware" class="empty-state"><span class="empty-icon">✓</span><strong data-i18n="noRansomware">No ransomware activity</strong><span data-i18n="noRansomwareHint">Detected ransomware triggers appear here.</span></div>
             </section>
             <section class="panel defense-panel">
               <div class="panel-heading defense-heading">
-                <div><h2>Blocked network connections</h2><p class="muted">Traffic dropped by the Windows Filtering Platform shield.</p></div>
+                <div><h2 data-i18n="blockedNetworkTitle">Blocked network connections</h2><p class="muted" data-i18n="blockedNetworkIntro">Traffic dropped by the Windows Filtering Platform shield.</p></div>
               </div>
               <div id="blockedNetworkList" class="defense-list"></div>
-              <div id="emptyBlockedNetwork" class="empty-state"><span class="empty-icon">✓</span><strong>No blocked connections</strong><span>Blocked destinations appear here.</span></div>
+              <div id="emptyBlockedNetwork" class="empty-state"><span class="empty-icon">✓</span><strong data-i18n="noBlockedNetwork">No blocked connections</strong><span data-i18n="noBlockedNetworkHint">Blocked destinations appear here.</span></div>
             </section>
           </div>
 
           <div class="defense-columns">
             <section class="panel defense-panel">
               <div class="panel-heading defense-heading">
-                <div><h2>Execution whitelist</h2><p class="muted">Approved SHA-256 hashes bypass zero-trust execution approval.</p></div>
+                <div><h2 data-i18n="executionWhitelistTitle">Execution whitelist</h2><p class="muted" data-i18n="executionWhitelistIntro">Approved SHA-256 hashes bypass zero-trust execution approval.</p></div>
               </div>
               <div id="whitelistList" class="defense-list"></div>
-              <div id="emptyWhitelist" class="empty-state"><span class="empty-icon">✓</span><strong>No whitelisted binaries</strong><span>Whitelisted applications appear here.</span></div>
+              <div id="emptyWhitelist" class="empty-state"><span class="empty-icon">✓</span><strong data-i18n="noWhitelist">No whitelisted binaries</strong><span data-i18n="noWhitelistHint">Whitelisted applications appear here.</span></div>
             </section>
             <section class="panel defense-panel">
               <div class="panel-heading defense-heading">
-                <div><h2>Recent zero-trust decisions</h2><p class="muted">Latest administrator allow and deny decisions.</p></div>
+                <div><h2 data-i18n="recentDecisionsTitle">Recent zero-trust decisions</h2><p class="muted" data-i18n="recentDecisionsIntro">Latest administrator allow and deny decisions.</p></div>
               </div>
               <div id="zeroTrustDecisionList" class="defense-list"></div>
-              <div id="emptyZeroTrustDecisions" class="empty-state"><span class="empty-icon">✓</span><strong>No execution decisions</strong><span>Allow and deny decisions appear here.</span></div>
+              <div id="emptyZeroTrustDecisions" class="empty-state"><span class="empty-icon">✓</span><strong data-i18n="noDecisions">No execution decisions</strong><span data-i18n="noDecisionsHint">Allow and deny decisions appear here.</span></div>
             </section>
           </div>
         </section>
       </div>
-      <footer class="page-footer"><span>Sentinel Monitor</span><span><span>Local security overview</span> <i class="status-dot"></i></span></footer>
+      <footer class="page-footer"><span>Sentinel Monitor</span><span><span data-i18n="localSecurityView">Local security overview</span> <i class="status-dot"></i></span></footer>
     </main>
   </div>
 
   <dialog id="connectDialog" class="connect-dialog" aria-labelledby="connectTitle">
     <div class="connect-heading">
-      <div><p class="eyebrow">LAN ACCESS</p><h2 id="connectTitle">Connect a phone</h2></div>
-      <button id="closeConnectDialog" class="icon-button" type="button" aria-label="Close">×</button>
+      <div><p class="eyebrow" data-i18n="lanAccess">LAN ACCESS</p><h2 id="connectTitle" data-i18n="connectPhone">Connect a phone</h2></div>
+      <button id="closeConnectDialog" class="icon-button" type="button" aria-label="Close" data-i18n-aria-label="close">×</button>
     </div>
-    <p class="muted connect-copy">Connect your phone to this network and scan the QR code.</p>
-    <label class="filter-field connect-address-label"><span>Network address</span><select id="connectAddress"></select></label>
+    <p class="muted connect-copy" data-i18n="qrInstructions">Connect your phone to this network and scan the QR code.</p>
+    <label class="filter-field connect-address-label"><span data-i18n="networkAddress">Network address</span><select id="connectAddress"></select></label>
     <a id="connectLink" class="connect-link" href="#" target="_blank" rel="noopener noreferrer"></a>
-    <div id="connectQrWrap" class="connect-qr-wrap" hidden><img id="connectQr" alt="LAN connection QR code"></div>
+    <div id="connectQrWrap" class="connect-qr-wrap" hidden><img id="connectQr" alt="LAN connection QR code" data-i18n-alt="qrCodeAlt"></div>
     <p id="connectError" class="form-error" role="alert" hidden></p>
-    <p class="connect-note">Your phone may need to trust the local CA certificate before connecting.</p>
+    <p class="connect-note" data-i18n="qrTrustNote">Your phone may need to trust the local CA certificate before connecting.</p>
   </dialog>
+  <div id="ipPopover" class="ip-popover" role="dialog" aria-label="IP connections" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
