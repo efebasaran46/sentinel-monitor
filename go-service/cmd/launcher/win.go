@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -22,17 +21,23 @@ const (
 )
 
 var (
-	shell32DLL            = syscall.NewLazyDLL("shell32.dll")
-	advapi32DLL           = syscall.NewLazyDLL("advapi32.dll")
-	procShellExecuteW     = shell32DLL.NewProc("ShellExecuteW")
-	procOpenProcessToken  = advapi32DLL.NewProc("OpenProcessToken")
-	procGetTokenInfo      = advapi32DLL.NewProc("GetTokenInformation")
-	procSetPriorityClass  = kernel32DLL.NewProc("SetPriorityClass")
-	procGetConsoleMode    = kernel32DLL.NewProc("GetConsoleMode")
-	procSetConsoleMode    = kernel32DLL.NewProc("SetConsoleMode")
-	procGetStdHandle      = kernel32DLL.NewProc("GetStdHandle")
-	procGetCurrentProcess = kernel32DLL.NewProc("GetCurrentProcess")
-	procCloseHandle       = kernel32DLL.NewProc("CloseHandle")
+	shell32DLL              = syscall.NewLazyDLL("shell32.dll")
+	ole32DLL                = syscall.NewLazyDLL("ole32.dll")
+	advapi32DLL             = syscall.NewLazyDLL("advapi32.dll")
+	procShellExecuteW       = shell32DLL.NewProc("ShellExecuteW")
+	procSHGetKnownFolderPath = shell32DLL.NewProc("SHGetKnownFolderPath")
+	procCoInitializeEx      = ole32DLL.NewProc("CoInitializeEx")
+	procCoUninitialize      = ole32DLL.NewProc("CoUninitialize")
+	procCoCreateInstance    = ole32DLL.NewProc("CoCreateInstance")
+	procCoTaskMemFree       = ole32DLL.NewProc("CoTaskMemFree")
+	procOpenProcessToken    = advapi32DLL.NewProc("OpenProcessToken")
+	procGetTokenInfo        = advapi32DLL.NewProc("GetTokenInformation")
+	procSetPriorityClass    = kernel32DLL.NewProc("SetPriorityClass")
+	procGetConsoleMode      = kernel32DLL.NewProc("GetConsoleMode")
+	procSetConsoleMode      = kernel32DLL.NewProc("SetConsoleMode")
+	procGetStdHandle        = kernel32DLL.NewProc("GetStdHandle")
+	procGetCurrentProcess   = kernel32DLL.NewProc("GetCurrentProcess")
+	procCloseHandle         = kernel32DLL.NewProc("CloseHandle")
 )
 
 func shellExecute(verb, file, params, directory string, show int) error {
@@ -204,32 +209,163 @@ func readPassword(reader *bufio.Reader) string {
 	return password
 }
 
+type comGUID struct {
+	Data1 uint32
+	Data2 uint16
+	Data3 uint16
+	Data4 [8]byte
+}
+
+var (
+	clsidShellLink  = comGUID{0x00021401, 0x0000, 0x0000, [8]byte{0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}}
+	iidIShellLinkW  = comGUID{0x000214F9, 0x0000, 0x0000, [8]byte{0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}}
+	iidIPersistFile = comGUID{0x0000010B, 0x0000, 0x0000, [8]byte{0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}}
+	folderIDDesktop = comGUID{0xB4BFCC3A, 0xDB2C, 0x424C, [8]byte{0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41}}
+)
+
+type comObject struct {
+	vtbl *[21]uintptr
+}
+
+func (o *comObject) queryInterface(iid *comGUID) (*comObject, error) {
+	var result *comObject
+	hr, _, _ := syscall.SyscallN(
+		o.vtbl[0],
+		uintptr(unsafe.Pointer(o)),
+		uintptr(unsafe.Pointer(iid)),
+		uintptr(unsafe.Pointer(&result)),
+	)
+	if hr != 0 {
+		return nil, fmt.Errorf("COM QueryInterface failed: 0x%08x", uint32(hr))
+	}
+	return result, nil
+}
+
+func (o *comObject) release() {
+	if o == nil {
+		return
+	}
+	_, _, _ = syscall.SyscallN(o.vtbl[2], uintptr(unsafe.Pointer(o)))
+}
+
+func utf16PtrToString(ptr *uint16) string {
+	if ptr == nil {
+		return ""
+	}
+	end := unsafe.Pointer(ptr)
+	length := 0
+	for *(*uint16)(end) != 0 {
+		end = unsafe.Add(end, 2)
+		length++
+	}
+	return syscall.UTF16ToString(unsafe.Slice(ptr, length))
+}
+
+func desktopDirectory() (string, error) {
+	var rawPath *uint16
+	hr, _, _ := procSHGetKnownFolderPath.Call(
+		uintptr(unsafe.Pointer(&folderIDDesktop)),
+		0,
+		0,
+		uintptr(unsafe.Pointer(&rawPath)),
+	)
+	if hr == 0 && rawPath != nil {
+		defer procCoTaskMemFree.Call(uintptr(unsafe.Pointer(rawPath)))
+		path := utf16PtrToString(rawPath)
+		if path != "" {
+			return path, nil
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, "Desktop"), nil
+	}
+	return "", fmt.Errorf("locate Desktop folder: 0x%08x", uint32(hr))
+}
+
 func createDesktopShortcut(targetPath, workingDir string) error {
-	vbs := fmt.Sprintf(`Set shell = CreateObject("WScript.Shell")
-Set shortcut = shell.CreateShortcut(shell.SpecialFolders("Desktop") & "\Sentinel Monitor.lnk")
-shortcut.TargetPath = %s
-shortcut.WorkingDirectory = %s
-shortcut.Description = "Sentinel Monitor"
-shortcut.Save
-`, vbsQuote(targetPath), vbsQuote(workingDir))
-	tempDir, err := os.MkdirTemp("", "sentinel-shortcut-*")
+	desktopDir, err := desktopDirectory()
 	if err != nil {
-		return err
+		return fmt.Errorf("create desktop shortcut: %w", err)
 	}
-	defer os.RemoveAll(tempDir)
-	scriptPath := filepath.Join(tempDir, "shortcut.vbs")
-	if err := os.WriteFile(scriptPath, []byte(vbs), 0o600); err != nil {
-		return err
-	}
-	output, err := exec.Command("cscript", "//nologo", scriptPath).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("create desktop shortcut: %w: %s", err, strings.TrimSpace(string(output)))
+	linkPath := filepath.Join(desktopDir, "Sentinel Monitor.lnk")
+	if err := createShortcutFile(linkPath, targetPath, workingDir, "Sentinel Monitor"); err != nil {
+		return fmt.Errorf("create desktop shortcut: %w", err)
 	}
 	return nil
 }
 
-func vbsQuote(value string) string {
-	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
+func createShortcutFile(linkPath, targetPath, workingDir, description string) error {
+	const (
+		coInitApartmentThreaded = 0x2
+		clsCtxInprocServer      = 0x1
+		sOK                     = 0x0
+		sFalse                  = 0x1
+		rpcEChangedMode         = 0x80010106
+	)
+	hr, _, _ := procCoInitializeEx.Call(0, coInitApartmentThreaded)
+	switch uint32(hr) {
+	case sOK, sFalse:
+		defer procCoUninitialize.Call()
+	case rpcEChangedMode:
+		// Thread already initialized COM in a different concurrency model.
+	default:
+		return fmt.Errorf("CoInitializeEx failed: 0x%08x", uint32(hr))
+	}
+
+	var shellLink *comObject
+	hr, _, _ = procCoCreateInstance.Call(
+		uintptr(unsafe.Pointer(&clsidShellLink)),
+		0,
+		clsCtxInprocServer,
+		uintptr(unsafe.Pointer(&iidIShellLinkW)),
+		uintptr(unsafe.Pointer(&shellLink)),
+	)
+	if hr != 0 || shellLink == nil {
+		return fmt.Errorf("CoCreateInstance(IShellLinkW) failed: 0x%08x", uint32(hr))
+	}
+	defer shellLink.release()
+
+	targetPtr, err := syscall.UTF16PtrFromString(targetPath)
+	if err != nil {
+		return err
+	}
+	dirPtr, err := syscall.UTF16PtrFromString(workingDir)
+	if err != nil {
+		return err
+	}
+	descPtr, err := syscall.UTF16PtrFromString(description)
+	if err != nil {
+		return err
+	}
+	linkPtr, err := syscall.UTF16PtrFromString(linkPath)
+	if err != nil {
+		return err
+	}
+
+	// IShellLinkW::SetPath (vtable index 20)
+	if hr, _, _ = syscall.SyscallN(shellLink.vtbl[20], uintptr(unsafe.Pointer(shellLink)), uintptr(unsafe.Pointer(targetPtr))); hr != 0 {
+		return fmt.Errorf("IShellLinkW::SetPath failed: 0x%08x", uint32(hr))
+	}
+	// IShellLinkW::SetWorkingDirectory (vtable index 9)
+	if hr, _, _ = syscall.SyscallN(shellLink.vtbl[9], uintptr(unsafe.Pointer(shellLink)), uintptr(unsafe.Pointer(dirPtr))); hr != 0 {
+		return fmt.Errorf("IShellLinkW::SetWorkingDirectory failed: 0x%08x", uint32(hr))
+	}
+	// IShellLinkW::SetDescription (vtable index 7)
+	if hr, _, _ = syscall.SyscallN(shellLink.vtbl[7], uintptr(unsafe.Pointer(shellLink)), uintptr(unsafe.Pointer(descPtr))); hr != 0 {
+		return fmt.Errorf("IShellLinkW::SetDescription failed: 0x%08x", uint32(hr))
+	}
+
+	persistFile, err := shellLink.queryInterface(&iidIPersistFile)
+	if err != nil {
+		return err
+	}
+	defer persistFile.release()
+
+	// IPersistFile::Save (vtable index 6)
+	if hr, _, _ = syscall.SyscallN(persistFile.vtbl[6], uintptr(unsafe.Pointer(persistFile)), uintptr(unsafe.Pointer(linkPtr)), 1); hr != 0 {
+		return fmt.Errorf("IPersistFile::Save failed: 0x%08x", uint32(hr))
+	}
+	return nil
 }
 
 func executableDirectory() (string, error) {

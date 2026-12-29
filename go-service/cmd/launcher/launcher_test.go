@@ -100,3 +100,22 @@ func TestGenerateToken(t *testing.T) {
 		t.Fatal("generated tokens are identical")
 	}
 }
+
+func TestCreateShortcutFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "SentinelLauncher.exe")
+	if err := os.WriteFile(target, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(dir, "Sentinel Monitor.lnk")
+	if err := createShortcutFile(linkPath, target, dir, "Sentinel Monitor"); err != nil {
+		t.Fatalf("createShortcutFile() error = %v", err)
+	}
+	info, err := os.Stat(linkPath)
+	if err != nil {
+		t.Fatalf("shortcut file was not created: %v", err)
+	}
+	if info.Size() == 0 {
+		t.Fatal("shortcut file is empty")
+	}
+}

@@ -243,14 +243,19 @@ func maybeInstall(exeDir, monitorPath, agentPath string, setupMode bool, reader 
 		return false, nil
 	}
 	if isElevated() {
-		if err := installFiles(monitorPath, agentPath, installDir); err != nil {
+		shortcutCreated, err := installFiles(monitorPath, agentPath, installDir)
+		if err != nil {
 			return true, err
 		}
 		installedLauncher := filepath.Join(installDir, "SentinelLauncher.exe")
 		if err := shellExecute("open", installedLauncher, "", installDir, swShowNormal); err != nil {
 			return true, fmt.Errorf("start installed launcher: %w", err)
 		}
-		fmt.Printf("Installed to %s. A Desktop shortcut was created.\n", installDir)
+		if shortcutCreated {
+			fmt.Printf("Installed to %s. A Desktop shortcut was created.\n", installDir)
+		} else {
+			fmt.Printf("Installed to %s.\n", installDir)
+		}
 		return true, nil
 	}
 	self := mustExecutable()
@@ -275,20 +280,25 @@ func runElevatedInstall(exeDir string) error {
 	if err != nil {
 		return err
 	}
-	if err := installFiles(monitorPath, agentPath, installDir); err != nil {
+	shortcutCreated, err := installFiles(monitorPath, agentPath, installDir)
+	if err != nil {
 		return err
 	}
 	installedLauncher := filepath.Join(installDir, "SentinelLauncher.exe")
 	if err := shellExecute("open", installedLauncher, "", installDir, swShowNormal); err != nil {
 		return fmt.Errorf("start installed launcher: %w", err)
 	}
-	fmt.Printf("Installed to %s. A Desktop shortcut was created.\n", installDir)
+	if shortcutCreated {
+		fmt.Printf("Installed to %s. A Desktop shortcut was created.\n", installDir)
+	} else {
+		fmt.Printf("Installed to %s.\n", installDir)
+	}
 	return nil
 }
 
-func installFiles(monitorPath, agentPath, installDir string) error {
+func installFiles(monitorPath, agentPath, installDir string) (bool, error) {
 	if err := os.MkdirAll(installDir, 0o755); err != nil {
-		return fmt.Errorf("create install directory: %w", err)
+		return false, fmt.Errorf("create install directory: %w", err)
 	}
 	launcherPath := filepath.Join(installDir, "SentinelLauncher.exe")
 	monitorTarget := filepath.Join(installDir, "monitor.exe")
@@ -296,23 +306,24 @@ func installFiles(monitorPath, agentPath, installDir string) error {
 	self := mustExecutable()
 	if !samePath(self, launcherPath) {
 		if err := copyFile(self, launcherPath); err != nil {
-			return fmt.Errorf("copy launcher: %w", err)
+			return false, fmt.Errorf("copy launcher: %w", err)
 		}
 	}
 	if !samePath(monitorPath, monitorTarget) {
 		if err := copyFile(monitorPath, monitorTarget); err != nil {
-			return fmt.Errorf("copy monitor: %w", err)
+			return false, fmt.Errorf("copy monitor: %w", err)
 		}
 	}
 	if !samePath(agentPath, agentTarget) {
 		if err := copyFile(agentPath, agentTarget); err != nil {
-			return fmt.Errorf("copy agent: %w", err)
+			return false, fmt.Errorf("copy agent: %w", err)
 		}
 	}
 	if err := createDesktopShortcut(launcherPath, installDir); err != nil {
-		return err
+		fmt.Printf("Warning: could not create Desktop shortcut: %v\n", err)
+		return false, nil
 	}
-	return nil
+	return true, nil
 }
 
 func waitForHealth(client *http.Client, waitCh <-chan error, timeout time.Duration) error {
