@@ -8,7 +8,6 @@
   const liveMetricTTL = 3000;
   const dismissedAlertStorageKey = "supheli.dismissed-alerts.v1";
   const dismissedHistoryStorageKey = "supheli.dismissed-history.v1";
-  const languageStorageKey = "sentinel.language.v1";
   const knownIpProviders = new Map([
     ["8.8.8.8", "googleDns"], ["8.8.4.4", "googleDns"],
     ["1.1.1.1", "cloudflare"], ["1.0.0.1", "cloudflare"],
@@ -17,74 +16,6 @@
     ["168.63.129.16", "microsoftAzure"],
   ]);
   const messages = {
-    tr: {
-      securityCenter: "SİSTEM GÜVENLİK MERKEZİ", welcomeBack: "Tekrar hoş geldiniz",
-      loginIntro: "Canlı sistem görünümüne erişmek için oturum açın.", username: "Kullanıcı adı",
-      password: "Parola", secureLogin: "Güvenli giriş", changeLanguage: "Dil / Language",
-      windowsMonitor: "WINDOWS MONITOR", home: "Sentinel ana sayfa", workspace: "ÇALIŞMA ALANI", mainNavigation: "Ana gezinme",
-      liveMonitoring: "Canlı izleme", usageHistory: "Geçmiş kullanım", securityAlerts: "Güvenlik alarmları",
-      windowsAgent: "Windows ajanı", waitingConnection: "Bağlantı bekleniyor", logout: "Oturumu kapat",
-      workspaceTitle: "Çalışma alanı", phoneQr: "Telefon QR", systemOverview: "SİSTEM GENEL BAKIŞI",
-      liveIntro: "Uygulama etkinliği ve kaynak kullanımını gerçek zamanlı takip edin.", totalCpu: "TOPLAM CPU",
-      applicationTotal: "Uygulama toplamı", totalRam: "TOPLAM RAM", systemUsed: "Sistem genelinde kullanılan",
-      downloadSpeed: "İNDİRME HIZI", uploadSpeed: "YÜKLEME HIZI", perSecond: "/ sn",
-      allApplications: "Tüm uygulamalar", live: "CANLI", cpuUsage: "CPU kullanımı",
-      last60Seconds: "Son 60 saniye", cpuChartLabel: "Son 60 saniyedeki CPU kullanımı",
-      networkTraffic: "Ağ trafiği", perSecondTransfer: "Saniyelik aktarım",
-      downloaded: "İndirilen", uploaded: "Yüklenen", networkChartLabel: "Son 60 saniyedeki ağ trafiği",
-      runningApplications: "Çalışan uygulamalar", applicationsShown: "uygulama gösteriliyor",
-      searchAppIp: "Uygulama veya IP ara…", application: "UYGULAMA", downloadedPerSecond: "İNDİRİLEN / SN",
-      uploadedPerSecond: "YÜKLENEN / SN", remoteIpAddresses: "UZAK IP ADRESLERİ", action: "İŞLEM",
-      moreIps: "+{count} daha", ipConnections: "IP bağlantıları", rdapLookup: "Sahipliğini RDAP'te incele",
-      googleDns: "Google DNS", cloudflare: "Cloudflare", quad9: "Quad9", openDns: "Cisco OpenDNS",
-      microsoftAzure: "Microsoft Azure platform IP'si",
-      noProcessData: "Henüz süreç verisi yok", agentConnectHint: "C++ ajanı bağlandığında canlı ölçümler burada görünür.",
-      historicalData: "GEÇMİŞ VERİLER", historyIntro: "Dakikalık kaynak ve ağ kullanım özetlerini inceleyin.",
-      applicationName: "Uygulama adı", from: "Başlangıç", to: "Bitiş", search: "Sorgula",
-      historyRetention: "Son 1000 kayıtla sınırlıdır · Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.",
-      showHidden: "Gizlenenleri göster", hideDisplayed: "Görüntülenenleri temizle", timeRange: "ZAMAN ARALIĞI",
-      averageCpu: "ORT. CPU", averageRam: "ORT. RAM", connectedIps: "BAĞLANILAN IP'LER",
-      historyProcessId: "PID / SÜREÇ", exportJSON: "JSON aktar", exportCSV: "CSV aktar",
-      rdapPrivacy: "IP adresi rdap.org'a gönderilir.",
-      noRecords: "Kayıt bulunamadı", tryOtherFilters: "Farklı bir uygulama veya zaman aralığı deneyin.",
-      threatView: "TEHDİT GÖRÜNÜMÜ", alertsIntro: "Kural motorunun tetiklediği uyarılar ve ilgili uygulamalar.",
-      refresh: "Yenile", shownSecurityEvents: "Gösterilen güvenlik olayı", alertHistory: "Alarm geçmişi",
-      alertRetention: "Temizleme yalnızca bu tarayıcıdaki görünümü etkiler; kayıtlar korunur.",
-      localSecurityView: "Yerel güvenlik görünümü", lanAccess: "LAN ERİŞİMİ", connectPhone: "Telefonla bağlan",
-      qrInstructions: "Telefonu bu ağa bağlayın ve QR kodunu tarayın.", networkAddress: "Ağ adresi",
-      qrCodeAlt: "LAN bağlantı QR kodu", qrTrustNote: "İlk bağlantıda telefonda yerel CA sertifikasına güvenmeniz gerekebilir.",
-      close: "Kapat", connecting: "Bağlanıyor", connected: "Canlı", reconnecting: "Yeniden bağlanıyor",
-      agentActive: "Veri akışı aktif", agentWaiting: "Ajan bekleniyor", updatedAt: "Güncellendi {time}",
-      waitingData: "Veri bekleniyor", appCount: "{count} uygulama", unknownApp: "Bilinmeyen uygulama",
-      processCountSuffix: "{count} süreç", closeApp: "Uygulamayı kapat",
-      closeAppAria: "{app} uygulamasının {count} sürecini kapat",
-      confirmTerminate: "{app} uygulamasına ait listelenen {count} sürecin tamamı kapatılacak. Açık çalışmalar kaybolabilir.",
-      processCloseFailure: "{closed} süreç kapatıldı; {failed} süreç kapatılamadı. {error}",
-      processCloseGone: "{app}: {closed} süreç kapatıldı, {gone} süreç zaten çalışmıyordu.",
-      processCloseSuccess: "{app}: {closed} süreç kapatıldı.",
-      hiddenHistoryTitle: "Görüntülenen kayıt yok", noHistoryTitle: "Kayıt bulunamadı",
-      hiddenHistoryCopy: "Temizlenen kullanım geçmişi bu tarayıcıda gizli; veritabanındaki kayıtlar korunuyor.",
-      tryHistoryAgain: "Farklı bir uygulama veya zaman aralığı deneyin.", recordCount: "{count} kayıt",
-      defaultAlertTitle: "Güvenlik uyarısı", appLabel: "Uygulama", arrivalUnknown: "Geliş zamanı bilinmiyor",
-      arrivalAt: "Geliş zamanı: {time}", warning: "UYARI", hiddenAlertsTitle: "Görüntülenen uyarı yok",
-      noActiveAlerts: "Aktif alarm yok", hiddenAlertsCopy: "Temizlenen uyarılar bu tarayıcıda gizli; alarm geçmişinde saklanıyor.",
-      triggeredAlertsCopy: "Tetiklenen güvenlik uyarıları burada listelenir.", alertCount: "{count} alarm",
-      alertsStored: "UYARILAR KAYITLI", systemMonitored: "SİSTEM İZLENİYOR",
-      saveFailure: "Uyarılar temizlenemedi; tarayıcı depolama alanı kullanılamıyor.",
-      historySaveFailure: "Geçmiş temizlenemedi; tarayıcı depolama alanı kullanılamıyor.",
-      invalidCredentials: "Kullanıcı adı veya parola hatalı.", sessionExpired: "Oturumunuz sona erdi. Lütfen yeniden giriş yapın.",
-      serverUnavailable: "Sunucuya bağlanılamadı. Yeniden deneyin.",
-      metricParseFailure: "Canlı veri paketi okunamadı.",
-      hiddenAlertsToast: "Uyarılar bu tarayıcıda gizlendi; kayıtlar korunuyor.",
-      restoredAlertsToast: "Gizlenen uyarılar yeniden gösteriliyor.",
-      hiddenHistoryToast: "Kullanım geçmişi bu tarayıcıda gizlendi; kayıtlar korunuyor.",
-      restoredHistoryToast: "Gizlenen kullanım geçmişi yeniden gösteriliyor.",
-      unavailableStorage: "Tarayıcı depolama alanı kullanılamıyor.",
-      qrUnavailable: "Bu bilgisayarda kullanılabilir bir özel ağ adresi bulunamadı.",
-      qrLoadFailure: "Bağlantı QR kodu yüklenemedi.", qrAddressLabel: "{ip} üzerinden bağlan",
-      languageTitle: "Dil seçin", languageDescription: "Dashboard için bir dil seçin.",
-      chooseNetwork: "Ağ arayüzü seçin", languageName: "Türkçe",
-    },
     en: {
       securityCenter: "SYSTEM SECURITY CENTER", welcomeBack: "Welcome back",
       loginIntro: "Sign in to access the live system overview.", username: "Username",
@@ -102,7 +33,10 @@
       downloaded: "Downloaded", uploaded: "Uploaded", networkChartLabel: "Network traffic over the last 60 seconds",
       runningApplications: "Running applications", applicationsShown: "applications shown",
       searchAppIp: "Search application or IP…", application: "APPLICATION", downloadedPerSecond: "DOWNLOADED / SEC",
-      uploadedPerSecond: "UPLOADED / SEC", remoteIpAddresses: "REMOTE IP ADDRESSES", action: "ACTION",
+      uploadedPerSecond: "UPLOADED / SEC", diskReadPerSecond: "DISK READ / SEC", diskWritePerSecond: "DISK WRITE / SEC",
+      averageDisk: "AVG. DISK R/W", averageTemp: "AVG. TEMP", temperatureUnavailable: "Sensor unavailable",
+      systemDisk: "SYSTEM DISK", cpuTemperature: "CPU TEMPERATURE", thermalSensor: "WMI thermal sensor",
+      remoteIpAddresses: "REMOTE IP ADDRESSES", action: "ACTION",
       moreIps: "+{count} more", ipConnections: "IP connections", rdapLookup: "Review ownership in RDAP",
       googleDns: "Google DNS", cloudflare: "Cloudflare", quad9: "Quad9", openDns: "Cisco OpenDNS",
       microsoftAzure: "Microsoft Azure platform IP",
@@ -152,10 +86,25 @@
       qrLoadFailure: "Could not load the connection QR code.", qrAddressLabel: "Connect via {ip}",
       languageTitle: "Choose your language", languageDescription: "Select the language for the dashboard.",
       chooseNetwork: "Choose a network interface", languageName: "English",
+      defenseTitle: "Active Defense", defenseIntro: "Review blocked activity, suspended threats, pending execution approvals, and the execution whitelist.",
+      sessionRequired: "Session required", requestFailed: "Request failed ({status})",
+      resumeProcess: "Resume Process", terminateProcess: "Terminate Process", addToWhitelist: "Add to Whitelist",
+      allowExecution: "Allow Execution", denyExecution: "Deny Execution", removeFromWhitelist: "Remove",
+      confirmDefenseTerminate: "Terminate {app} (PID {pid}) permanently? Unsaved work may be lost.",
+      confirmDefenseDeny: "Deny execution of {app} and terminate the suspended process?",
+      confirmDefenseWhitelist: "Whitelist {app} by its SHA-256 hash and allow this execution?",
+      confirmWhitelistRemove: "Remove {app} from the execution whitelist?",
+      defenseActionSuccess: "{action} completed for {app}.", whitelistRemoved: "Removed {app} from the execution whitelist.",
+      defenseLoadFailure: "Could not load active defense data.", defenseActionFailure: "Action failed: {error}",
+      processFallback: "Unknown process", pidLabel: "PID", approvalLabel: "Approval", pathLabel: "Path",
+      hashLabel: "SHA-256", signatureLabel: "Signature", anomaliesLabel: "PE anomalies",
+      targetLabel: "Target", triggerLabel: "Trigger", entropyLabel: "Entropy", affectedLabel: "Affected paths",
+      remoteLabel: "Remote", occurredLabel: "Occurred", approvedLabel: "Approved",
+      decisionAllowed: "ALLOWED", decisionDenied: "DENIED", noneLabel: "None",
+      resumeAction: "Resume", terminateAction: "Terminate", whitelistAction: "Whitelist",
+      allowAction: "Allow", denyAction: "Deny", unknownEvent: "Security event",
     },
   };
-  let language = readSavedLanguage();
-  let languageSelected = Boolean(language);
   const chartHistory = { cpu: [], down: [], up: [] };
   const maxPoints = 60;
   let socket = null;
@@ -173,6 +122,11 @@
   let dismissedAlertKeys = readDismissedAlertKeys();
   let dismissedHistoryKeys = readDismissedHistoryKeys();
   let processTerminationEnabled = false;
+  let latestSecurityEvents = [];
+  let whitelistEntries = [];
+  let resolvedApprovals = new Set();
+  const defenseActions = new Set();
+  let defenseLoaded = false;
 
   const loginView = $("#loginView");
   const appView = $("#appView");
@@ -180,63 +134,23 @@
   const loginButton = $("#loginButton");
   const loginError = $("#loginError");
 
-  function readSavedLanguage() {
-    try {
-      const saved = window.localStorage.getItem(languageStorageKey);
-      return saved === "tr" || saved === "en" ? saved : "";
-    } catch (_) {
-      return "";
-    }
-  }
-
   function locale() {
-    return language === "en" ? "en-US" : "tr-TR";
+    return "en-US";
   }
 
   function t(key, values = {}) {
-    let message = messages[language || "tr"][key] || messages.tr[key] || key;
+    let message = messages.en[key] || key;
     for (const [name, value] of Object.entries(values)) {
       message = message.replaceAll(`{${name}}`, String(value));
     }
     return message;
   }
 
-  function applyLanguage() {
-    if (!language) return;
-    document.documentElement.lang = language;
-    document.title = `Sentinel | ${language === "en" ? "System Monitor" : "Sistem İzleme"}`;
-    document.querySelectorAll("[data-i18n]").forEach((element) => {
-      element.textContent = t(element.dataset.i18n);
-    });
-    document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
-      element.placeholder = t(element.dataset.i18nPlaceholder);
-    });
-    document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
-      element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel));
-    });
-    document.querySelectorAll("[data-i18n-alt]").forEach((element) => {
-      element.alt = t(element.dataset.i18nAlt);
-    });
-    $("#languageButton").textContent = language.toUpperCase();
-    $("#languageButton").title = t("changeLanguage");
-    $("#languageButton").setAttribute("aria-label", t("changeLanguage"));
-    $("#qrButton").title = t("phoneQr");
-    $("#connectionText").textContent = t(connectionStatusKey);
-    $("#agentStatusText").textContent = t(agentStatusKey);
-    $("#pageTitle").textContent = currentView === "live"
-      ? t("liveMonitoring")
-      : currentView === "history" ? t("usageHistory") : t("securityAlerts");
-    if (!appView.hidden) {
-      switchView(currentView);
-      renderLive();
-      renderHistory(latestSummaries);
-      renderAlerts(latestAlerts);
-    }
-  }
-
-  function openLanguagePicker() {
-    $("#closeLanguage").hidden = !languageSelected;
-    $("#languageView").hidden = false;
+  function viewTitleKey(view) {
+    if (view === "history") return "usageHistory";
+    if (view === "alerts") return "securityAlerts";
+    if (view === "defense") return "defenseTitle";
+    return "liveMonitoring";
   }
 
   async function openConnectDialog() {
@@ -288,22 +202,6 @@
       $("#connectError").hidden = false;
     };
     image.src = `/api/connect-qr?ip=${encodeURIComponent(selected.value)}`;
-  }
-
-  function chooseLanguage(nextLanguage) {
-    language = nextLanguage;
-    languageSelected = true;
-    try {
-      window.localStorage.setItem(languageStorageKey, language);
-    } catch (_) {
-      showToast(t("unavailableStorage"));
-    }
-    applyLanguage();
-    $("#languageView").hidden = true;
-    if (loginView.hidden && appView.hidden) {
-      loginView.hidden = false;
-      checkSession();
-    }
   }
 
   function showToast(message) {
@@ -395,6 +293,7 @@
     renderLive();
     loadCapabilities().catch((error) => showToast(error.message));
     loadHistory().catch((error) => showToast(error.message));
+    loadDefense().catch((error) => showToast(error.message));
   }
 
   async function requestJSON(url, options = {}) {
@@ -405,10 +304,12 @@
     });
     if (response.status === 401) {
       showLogin(t("sessionExpired"));
-      throw new Error("Oturum gerekli");
+      const error = new Error(t("sessionRequired"));
+      error.status = response.status;
+      throw error;
     }
     if (!response.ok) {
-      let detail = `İstek başarısız (${response.status})`;
+      let detail = t("requestFailed", { status: response.status });
       try {
         const body = await response.json();
         if (body && body.error) detail = body.error;
@@ -440,7 +341,7 @@
       loginForm.reset();
       showDashboard();
     } catch (error) {
-      loginError.textContent = error.message === "Oturum gerekli"
+      loginError.textContent = error.status === 401
         ? t("invalidCredentials")
         : error.message;
       loginError.hidden = false;
@@ -467,14 +368,12 @@
       await requestJSON("/api/history?limit=1");
       showDashboard();
     } catch (error) {
-      if (error.message === "Oturum gerekli") {
+      if (error.status === 401) {
         showLogin();
         return;
       }
-      if (error.message !== "Oturum gerekli") {
-        loginError.textContent = t("serverUnavailable");
-        loginError.hidden = false;
-      }
+      loginError.textContent = t("serverUnavailable");
+      loginError.hidden = false;
       showLogin(loginError.textContent);
     }
   }
@@ -491,17 +390,34 @@
       $("#agentStatusDot").classList.remove("status-dot-muted", "status-dot-warning");
     });
     socket.addEventListener("message", (event) => {
+      let message;
       try {
-        const metric = JSON.parse(event.data);
-        if (metric && metric.type === "process_removed" && Number.isInteger(metric.pid)) {
-          liveMetrics.delete(metric.pid);
-          liveMetricLastSeen.delete(metric.pid);
-        } else if (metric && Number.isInteger(metric.pid)) {
-          liveMetrics.set(metric.pid, metric);
-          liveMetricLastSeen.set(metric.pid, Date.now());
-        }
+        message = JSON.parse(event.data);
       } catch (_) {
         showToast(t("metricParseFailure"));
+        return;
+      }
+      if (!message || typeof message !== "object") return;
+      if (message.type === "process_removed" && Number.isInteger(message.pid)) {
+        liveMetrics.delete(message.pid);
+        liveMetricLastSeen.delete(message.pid);
+        if (currentView === "live") renderLive();
+      } else if (message.type === "security_event") {
+        handleSecurityEvent(message);
+      } else if (message.type === "whitelist_updated" && message.entry) {
+        upsertWhitelistEntry(message.entry);
+        renderDefense();
+      } else if (message.type === "whitelist_removed" && message.sha256) {
+        removeWhitelistEntry(message.sha256);
+        renderDefense();
+      } else if (message.type === "process_control" && message.approval_id) {
+        resolvedApprovals.add(String(message.approval_id));
+        renderDefense();
+      } else if (message.type === "command_result") {
+        return;
+      } else if (Number.isInteger(message.pid)) {
+        liveMetrics.set(message.pid, message);
+        liveMetricLastSeen.set(message.pid, Date.now());
       }
     });
     socket.addEventListener("error", () => socket.close());
@@ -553,6 +469,8 @@
     let ram = 0;
     let down = 0;
     let up = 0;
+    let disk = 0;
+    let temperature = null;
     const now = Date.now();
     for (const pid of liveMetrics.keys()) {
       if (now - (liveMetricLastSeen.get(pid) || 0) > liveMetricTTL) {
@@ -566,12 +484,17 @@
         !latest || Date.parse(metric.timestamp) > Date.parse(latest.timestamp) ? metric : latest, null);
       cpu = Number(latestSystemMetric.system_cpu_percent) || 0;
       ram = Number(latestSystemMetric.system_ram_mb) || 0;
+      disk = Number(latestSystemMetric.system_disk_percent) || 0;
+      const reading = latestSystemMetric.cpu_temperature_c;
+      temperature = reading === null || reading === undefined || reading === ""
+        ? null
+        : (Number.isFinite(Number(reading)) ? Number(reading) : null);
     }
     for (const metric of metrics) {
       down += Number(metric.bytes_recv) || 0;
       up += Number(metric.bytes_sent) || 0;
     }
-    return { cpu, ram, down, up, metrics };
+    return { cpu, ram, down, up, disk, temperature, metrics };
   }
 
   function renderLive() {
@@ -581,6 +504,16 @@
     $("#totalRam").textContent = prettyNumber(totals.ram, 0);
     $("#ramGb").textContent = `${prettyNumber(totals.ram / 1024, 2)} GiB`;
     $("#processCount").textContent = t("appCount", { count: groupProcessMetrics(totals.metrics).length });
+    $("#totalDisk").textContent = prettyNumber(totals.disk, 1);
+    if (totals.temperature === null) {
+      $("#cpuTemperature").textContent = "N/A";
+      $("#temperatureNote").textContent = totals.metrics.length ? t("temperatureUnavailable") : t("thermalSensor");
+      $("#temperatureStatus").textContent = "OFFLINE";
+    } else {
+      $("#cpuTemperature").textContent = prettyNumber(totals.temperature, 1);
+      $("#temperatureNote").textContent = t("thermalSensor");
+      $("#temperatureStatus").textContent = t("live");
+    }
 
     const down = prettyBytes(totals.down, true).split(" ");
     const up = prettyBytes(totals.up, true).split(" ");
@@ -680,9 +613,9 @@
     context.textAlign = "left";
     context.textBaseline = "bottom";
     context.fillStyle = "#5e6d84";
-    context.fillText(language === "en" ? "60 sec ago" : "60 sn önce", padding.left, height - 2);
+    context.fillText("60 sec ago", padding.left, height - 2);
     context.textAlign = "right";
-    context.fillText(language === "en" ? "now" : "şimdi", width - padding.right, height - 2);
+    context.fillText("now", width - padding.right, height - 2);
   }
 
   function renderProcessTable(metrics) {
@@ -724,6 +657,8 @@
       appendCell(row, `${prettyNumber(group.ram_mb, 1)} MiB`, "numeric-cell");
       appendCell(row, prettyBytes(group.bytes_recv, true), "numeric-cell");
       appendCell(row, prettyBytes(group.bytes_sent, true), "numeric-cell");
+      appendCell(row, prettyBytes(group.disk_read_bytes_per_sec, true), "numeric-cell");
+      appendCell(row, prettyBytes(group.disk_write_bytes_per_sec, true), "numeric-cell");
       const ipCell = document.createElement("td");
       appendIpCell(ipCell, group.remote_ips);
       row.append(ipCell);
@@ -840,7 +775,7 @@
   function groupProcessMetrics(metrics) {
     const groups = new Map();
     for (const metric of metrics) {
-      const appName = String(metric.app_name || "Bilinmeyen uygulama").trim();
+      const appName = String(metric.app_name || t("unknownApp")).trim();
       const key = appName.toLowerCase();
       let group = groups.get(key);
       if (!group) {
@@ -852,6 +787,8 @@
           ram_mb: 0,
           bytes_recv: 0,
           bytes_sent: 0,
+          disk_read_bytes_per_sec: 0,
+          disk_write_bytes_per_sec: 0,
           remote_ips: new Set(),
         };
         groups.set(key, group);
@@ -862,6 +799,8 @@
       group.ram_mb += Number(metric.ram_mb) || 0;
       group.bytes_recv += Number(metric.bytes_recv) || 0;
       group.bytes_sent += Number(metric.bytes_sent) || 0;
+      group.disk_read_bytes_per_sec += Number(metric.disk_read_bytes_per_sec) || 0;
+      group.disk_write_bytes_per_sec += Number(metric.disk_write_bytes_per_sec) || 0;
       for (const ip of Array.isArray(metric.remote_ips) ? metric.remote_ips : []) {
         group.remote_ips.add(ip);
       }
@@ -961,19 +900,29 @@
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.addEventListener("click", () => switchView(button.dataset.view));
   });
-  document.querySelectorAll("[data-select-language]").forEach((button) => {
-    button.addEventListener("click", () => chooseLanguage(button.dataset.selectLanguage));
-  });
-  $("#languageButton").addEventListener("click", openLanguagePicker);
-  $("#loginLanguageButton").addEventListener("click", openLanguagePicker);
   $("#qrButton").addEventListener("click", openConnectDialog);
   $("#connectAddress").addEventListener("change", updateConnectQr);
   $("#closeConnectDialog").addEventListener("click", () => $("#connectDialog").close());
   $("#connectDialog").addEventListener("click", (event) => {
     if (event.target === $("#connectDialog")) $("#connectDialog").close();
   });
-  $("#closeLanguage").addEventListener("click", () => {
-    $("#languageView").hidden = true;
+  $("#defensePanel").addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const removeButton = event.target.closest("button[data-remove-whitelist]");
+    if (removeButton) {
+      removeFromWhitelist(removeButton.dataset.removeWhitelist, removeButton.dataset.appName || "");
+      return;
+    }
+    const actionButton = event.target.closest("button[data-defense-action]");
+    if (!actionButton) return;
+    performDefenseAction(actionButton.dataset.defenseAction, {
+      pid: Number(actionButton.dataset.pid),
+      appName: actionButton.dataset.appName || "",
+      approvalId: actionButton.dataset.approvalId || "",
+    });
+  });
+  $("#refreshDefense").addEventListener("click", () => {
+    loadDefense().catch((error) => showToast(error.message));
   });
 
   function switchView(view) {
@@ -984,9 +933,13 @@
     $("#livePanel").hidden = view !== "live";
     $("#historyPanel").hidden = view !== "history";
     $("#alertsPanel").hidden = view !== "alerts";
-    $("#pageTitle").textContent = view === "live" ? t("liveMonitoring") : view === "history" ? t("usageHistory") : t("securityAlerts");
-    if (view === "history") loadHistory().catch((error) => showToast(error.message));
-    if (view === "alerts") loadHistory().catch((error) => showToast(error.message));
+    $("#defensePanel").hidden = view !== "defense";
+    $("#pageTitle").textContent = t(viewTitleKey(view));
+    if (view === "history" || view === "alerts") loadHistory().catch((error) => showToast(error.message));
+    if (view === "defense") {
+      renderDefense();
+      loadDefense().catch((error) => showToast(error.message));
+    }
   }
 
   function historyURL() {
@@ -1029,6 +982,10 @@
       appendCell(row, `${prettyNumber(summary.avg_ram_mb, 1)} MiB`);
       appendCell(row, prettyBytes(summary.bytes_recv));
       appendCell(row, prettyBytes(summary.bytes_sent));
+      appendCell(row, `${prettyBytes(summary.avg_disk_read_bytes_per_sec, true)} / ${prettyBytes(summary.avg_disk_write_bytes_per_sec, true)}`, "numeric-cell");
+      appendCell(row, summary.avg_cpu_temperature_c === null || summary.avg_cpu_temperature_c === undefined
+        ? "N/A"
+        : `${prettyNumber(summary.avg_cpu_temperature_c, 1)}°C`, "numeric-cell");
       const ipCell = document.createElement("td");
       appendIpCell(ipCell, summary.remote_ips);
       row.append(ipCell);
@@ -1062,9 +1019,15 @@
           process_count: 0,
           avg_cpu_percent: 0,
           avg_ram_mb: 0,
+          avg_disk_read_bytes_per_sec: 0,
+          avg_disk_write_bytes_per_sec: 0,
+          avg_system_disk_percent: 0,
+          avg_cpu_temperature_c: null,
           bytes_recv: 0n,
           bytes_sent: 0n,
           remote_ips: new Set(),
+          temperature_sum: 0,
+          temperature_count: 0,
         };
         groups.set(key, group);
       }
@@ -1072,6 +1035,14 @@
       group.process_count++;
       group.avg_cpu_percent += Number(summary.avg_cpu_percent) || 0;
       group.avg_ram_mb += Number(summary.avg_ram_mb) || 0;
+      group.avg_disk_read_bytes_per_sec += Number(summary.avg_disk_read_bytes_per_sec) || 0;
+      group.avg_disk_write_bytes_per_sec += Number(summary.avg_disk_write_bytes_per_sec) || 0;
+      group.avg_system_disk_percent += Number(summary.avg_system_disk_percent) || 0;
+      if (summary.avg_cpu_temperature_c !== null && summary.avg_cpu_temperature_c !== undefined &&
+          Number.isFinite(Number(summary.avg_cpu_temperature_c))) {
+        group.temperature_sum += Number(summary.avg_cpu_temperature_c);
+        group.temperature_count++;
+      }
       try { group.bytes_recv += BigInt(summary.bytes_recv || 0); } catch {}
       try { group.bytes_sent += BigInt(summary.bytes_sent || 0); } catch {}
       for (const ip of Array.isArray(summary.remote_ips) ? summary.remote_ips : []) {
@@ -1080,6 +1051,9 @@
     }
     return Array.from(groups.values(), (group) => ({
       ...group,
+      avg_cpu_temperature_c: group.temperature_count > 0
+        ? group.temperature_sum / group.temperature_count
+        : null,
       pids: Array.from(group.pids).sort((left, right) => left - right),
       bytes_recv: group.bytes_recv.toString(),
       bytes_sent: group.bytes_sent.toString(),
@@ -1098,7 +1072,7 @@
       mimeType = "application/json;charset=utf-8";
       extension = "json";
     } else {
-      const headers = ["window_start", "window_end", "app_name", "process_count", "pids", "avg_cpu_percent", "avg_ram_mb", "bytes_recv", "bytes_sent", "remote_ips"];
+      const headers = ["window_start", "window_end", "app_name", "process_count", "pids", "avg_cpu_percent", "avg_ram_mb", "bytes_recv", "bytes_sent", "avg_disk_read_bytes_per_sec", "avg_disk_write_bytes_per_sec", "avg_system_disk_percent", "avg_cpu_temperature_c", "remote_ips"];
       const records = renderedHistorySummaries.map((summary) => [
         summary.window_start,
         summary.window_end,
@@ -1109,6 +1083,10 @@
         summary.avg_ram_mb,
         summary.bytes_recv,
         summary.bytes_sent,
+        summary.avg_disk_read_bytes_per_sec,
+        summary.avg_disk_write_bytes_per_sec,
+        summary.avg_system_disk_percent,
+        summary.avg_cpu_temperature_c,
         summary.remote_ips.join("; "),
       ]);
       const csvCell = (value) => {
@@ -1183,6 +1161,331 @@
     $("#restoreDismissedAlerts").hidden = hiddenCount === 0;
   }
 
+  function normalizeSecurityEvent(record) {
+    let payload = {};
+    if (record && record.event) {
+      if (typeof record.event === "string") {
+        try {
+          payload = JSON.parse(record.event) || {};
+        } catch (_) {
+          payload = {};
+        }
+      } else if (typeof record.event === "object") {
+        payload = record.event;
+      }
+    }
+    return { ...payload, ...record };
+  }
+
+  function eventApprovalId(event) {
+    return String(event.approval_id || "").trim();
+  }
+
+  function eventAppName(event) {
+    return String(event.process_name || event.app_name || t("processFallback")).trim();
+  }
+
+  function eventKey(event) {
+    if (event.id !== undefined && event.id !== null) return `id:${event.id}`;
+    return `${event.event_type || ""}|${eventApprovalId(event)}|${event.occurred_at || event.timestamp || ""}|${event.pid || 0}`;
+  }
+
+  function eventTimestamp(event) {
+    const timestamp = Date.parse(event.occurred_at || event.timestamp || "");
+    return Number.isNaN(timestamp) ? 0 : timestamp;
+  }
+
+  function formatEventTime(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value || "—";
+    return date.toLocaleString(locale(), { dateStyle: "short", timeStyle: "medium" });
+  }
+
+  function handleSecurityEvent(record) {
+    const event = normalizeSecurityEvent(record);
+    const key = eventKey(event);
+    const index = latestSecurityEvents.findIndex((item) => eventKey(item) === key);
+    if (index >= 0) latestSecurityEvents[index] = event;
+    else latestSecurityEvents.unshift(event);
+    latestSecurityEvents.sort((left, right) => eventTimestamp(right) - eventTimestamp(left));
+    if (latestSecurityEvents.length > 300) latestSecurityEvents.length = 300;
+    const approvalId = eventApprovalId(event);
+    if (approvalId && event.event_type === "ZERO_TRUST_DECISION") resolvedApprovals.add(approvalId);
+    renderDefense();
+  }
+
+  function upsertWhitelistEntry(entry) {
+    if (!entry || !entry.sha256) return;
+    const normalized = String(entry.sha256).toLowerCase();
+    whitelistEntries = [entry, ...whitelistEntries.filter((item) => String(item.sha256).toLowerCase() !== normalized)];
+    whitelistEntries.sort((left, right) => Date.parse(right.approved_at || "") - Date.parse(left.approved_at || ""));
+  }
+
+  function removeWhitelistEntry(sha256) {
+    const normalized = String(sha256 || "").toLowerCase();
+    whitelistEntries = whitelistEntries.filter((item) => String(item.sha256).toLowerCase() !== normalized);
+  }
+
+  async function loadDefense() {
+    const [eventsResult, whitelistResult] = await Promise.all([
+      requestJSON("/api/security-events?limit=300"),
+      requestJSON("/api/whitelist"),
+    ]);
+    if (eventsResult && Array.isArray(eventsResult.events)) {
+      latestSecurityEvents = eventsResult.events.map(normalizeSecurityEvent);
+      latestSecurityEvents.sort((left, right) => eventTimestamp(right) - eventTimestamp(left));
+    }
+    if (whitelistResult && Array.isArray(whitelistResult.entries)) {
+      whitelistEntries = whitelistResult.entries.slice();
+      whitelistEntries.sort((left, right) => Date.parse(right.approved_at || "") - Date.parse(left.approved_at || ""));
+    }
+    const decisions = new Set(resolvedApprovals);
+    for (const event of latestSecurityEvents) {
+      const approvalId = eventApprovalId(event);
+      if (approvalId && event.event_type === "ZERO_TRUST_DECISION") decisions.add(approvalId);
+    }
+    resolvedApprovals = decisions;
+    defenseLoaded = true;
+    renderDefense();
+  }
+
+  function pendingApprovals() {
+    const decided = new Set();
+    for (const event of latestSecurityEvents) {
+      const approvalId = eventApprovalId(event);
+      if (approvalId && event.event_type === "ZERO_TRUST_DECISION") decided.add(approvalId);
+    }
+    const seen = new Set();
+    return latestSecurityEvents.filter((event) => {
+      if (event.event_type !== "ZERO_TRUST_SUSPICIOUS_EXECUTION") return false;
+      const approvalId = eventApprovalId(event);
+      if (!approvalId || decided.has(approvalId) || resolvedApprovals.has(approvalId) || seen.has(approvalId)) return false;
+      seen.add(approvalId);
+      return true;
+    });
+  }
+
+  function eventsOfType(eventType) {
+    return latestSecurityEvents.filter((event) => event.event_type === eventType);
+  }
+
+  function actionKey(action, context) {
+    return `${action}:${context.approvalId || context.pid || "unknown"}`;
+  }
+
+  function defenseActionLabel(action) {
+    if (action === "resume") return t("resumeAction");
+    if (action === "terminate") return t("terminateAction");
+    if (action === "whitelist") return t("whitelistAction");
+    if (action === "allow_execution") return t("allowAction");
+    if (action === "deny_execution") return t("denyAction");
+    return action;
+  }
+
+  function createDefenseActionButton(label, action, context, className = "button button-secondary") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.dataset.defenseAction = action;
+    button.dataset.pid = String(context.pid || "");
+    button.dataset.appName = context.appName || "";
+    button.dataset.approvalId = context.approvalId || "";
+    button.disabled = defenseActions.has(actionKey(action, context));
+    button.textContent = label;
+    return button;
+  }
+
+  function createDefenseItem(event, tone, extraMetadata, actions = []) {
+    const item = document.createElement("article");
+    item.className = `defense-item ${tone || "neutral"}`;
+    const body = document.createElement("div");
+    body.className = "defense-item-body";
+    const title = document.createElement("h3");
+    title.textContent = event.title || t("unknownEvent");
+    const message = document.createElement("p");
+    message.textContent = event.message || event.reason || "";
+    const meta = document.createElement("div");
+    meta.className = "defense-meta";
+    if (event.pid) meta.append(defenseMetaItem(t("pidLabel"), String(event.pid)));
+    meta.append(defenseMetaItem(t("occurredLabel"), formatEventTime(event.occurred_at || event.timestamp)));
+    for (const [label, value] of extraMetadata || []) {
+      if (value !== undefined && value !== null && value !== "") meta.append(defenseMetaItem(label, String(value)));
+    }
+    body.append(title);
+    if (message.textContent) body.append(message);
+    body.append(meta);
+    item.append(body);
+    if (actions.length) {
+      const actionWrap = document.createElement("div");
+      actionWrap.className = "defense-item-actions";
+      actionWrap.append(...actions);
+      item.append(actionWrap);
+    }
+    return item;
+  }
+
+  function defenseMetaItem(label, value) {
+    const span = document.createElement("span");
+    span.className = "defense-meta-item";
+    span.textContent = `${label}: ${value}`;
+    return span;
+  }
+
+  function setDefenseList(listSelector, emptySelector, items) {
+    const list = $(listSelector);
+    const empty = $(emptySelector);
+    list.replaceChildren(...items);
+    list.hidden = items.length === 0;
+    empty.hidden = items.length !== 0;
+  }
+
+  function renderDefense() {
+    if (!defenseLoaded && !latestSecurityEvents.length && !whitelistEntries.length) return;
+    const pending = pendingApprovals();
+    $("#blockedCount").textContent = String(eventsOfType("BLOCKED_NETWORK").length);
+    $("#ransomwareCount").textContent = String(eventsOfType("RANSOMWARE_SUSPENDED").length);
+    $("#pendingCount").textContent = String(pending.length);
+    $("#whitelistCount").textContent = String(whitelistEntries.length);
+    $("#defenseNavCount").textContent = String(pending.length);
+    $("#defenseNavCount").hidden = pending.length === 0;
+
+    const pendingItems = pending.map((event) => {
+      const appName = eventAppName(event);
+      const approvalId = eventApprovalId(event);
+      const context = { pid: Number(event.pid) || 0, appName, approvalId };
+      const anomalies = Array.isArray(event.pe_anomalies) ? event.pe_anomalies : [];
+      const extra = [
+        [t("approvalLabel"), approvalId],
+        [t("signatureLabel"), event.signature_status],
+        [t("pathLabel"), event.process_path],
+        [t("hashLabel"), event.sha256],
+        [t("anomaliesLabel"), anomalies.length ? anomalies.join(", ") : ""],
+      ];
+      const actions = [
+        createDefenseActionButton(t("allowExecution"), "allow_execution", context, "button button-primary"),
+        createDefenseActionButton(t("denyExecution"), "deny_execution", context, "button defense-button-danger"),
+        createDefenseActionButton(t("addToWhitelist"), "whitelist", context),
+        createDefenseActionButton(t("terminateProcess"), "terminate", context, "button defense-button-danger"),
+      ];
+      return createDefenseItem(event, "high", extra, actions);
+    });
+    setDefenseList("#pendingApprovalList", "#emptyPendingApprovals", pendingItems);
+
+    const ransomwareItems = eventsOfType("RANSOMWARE_SUSPENDED").map((event) => {
+      const appName = eventAppName(event);
+      const context = { pid: Number(event.pid) || 0, appName, approvalId: "" };
+      const extra = [
+        [t("triggerLabel"), event.trigger],
+        [t("targetLabel"), event.target_path],
+        [t("entropyLabel"), event.entropy_score],
+        [t("affectedLabel"), Array.isArray(event.affected_paths) ? String(event.affected_paths.length) : ""],
+      ];
+      const actions = [
+        createDefenseActionButton(t("resumeProcess"), "resume", context),
+        createDefenseActionButton(t("terminateProcess"), "terminate", context, "button defense-button-danger"),
+      ];
+      return createDefenseItem(event, "critical", extra, actions);
+    });
+    setDefenseList("#ransomwareList", "#emptyRansomware", ransomwareItems);
+
+    const blockedItems = eventsOfType("BLOCKED_NETWORK").map((event) => {
+      const target = event.target_domain || event.remote_ip || "—";
+      const remote = event.remote_ip ? `${event.remote_ip}:${event.remote_port || ""}` : "";
+      return createDefenseItem(event, "warning", [
+        [t("targetLabel"), target],
+        [t("remoteLabel"), remote],
+      ]);
+    });
+    setDefenseList("#blockedNetworkList", "#emptyBlockedNetwork", blockedItems);
+
+    const whitelistItems = whitelistEntries.map((entry) => {
+      const appName = entry.process_name || t("processFallback");
+      const item = createDefenseItem({
+        title: appName,
+        message: entry.process_path || "",
+        occurred_at: entry.approved_at,
+      }, "info", [
+        [t("hashLabel"), entry.sha256],
+        [t("approvedLabel"), formatEventTime(entry.approved_at)],
+      ]);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button defense-button-danger";
+      remove.dataset.removeWhitelist = entry.sha256;
+      remove.dataset.appName = appName;
+      remove.disabled = defenseActions.has(`remove:${entry.sha256}`);
+      remove.textContent = t("removeFromWhitelist");
+      const actions = document.createElement("div");
+      actions.className = "defense-item-actions";
+      actions.append(remove);
+      item.append(actions);
+      return item;
+    });
+    setDefenseList("#whitelistList", "#emptyWhitelist", whitelistItems);
+
+    const decisionItems = eventsOfType("ZERO_TRUST_DECISION").map((event) => {
+      const allowed = String(event.decision || "").toUpperCase() === "ALLOWED";
+      return createDefenseItem(event, allowed ? "info" : "critical", [
+        [t("approvalLabel"), eventApprovalId(event)],
+        [t("signatureLabel"), allowed ? t("decisionAllowed") : t("decisionDenied")],
+      ]);
+    });
+    setDefenseList("#zeroTrustDecisionList", "#emptyZeroTrustDecisions", decisionItems);
+  }
+
+  async function performDefenseAction(action, context) {
+    const key = actionKey(action, context);
+    if (defenseActions.has(key)) return;
+    const appName = context.appName || t("processFallback");
+    if (action === "terminate" &&
+        !window.confirm(t("confirmDefenseTerminate", { app: appName, pid: context.pid || "?" }))) return;
+    if (action === "deny_execution" &&
+        !window.confirm(t("confirmDefenseDeny", { app: appName }))) return;
+    if (action === "whitelist" &&
+        !window.confirm(t("confirmDefenseWhitelist", { app: appName }))) return;
+    defenseActions.add(key);
+    renderDefense();
+    try {
+      await requestJSON("/api/processes/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          pid: Number(context.pid) || 0,
+          app_name: context.appName || "",
+          approval_id: context.approvalId || "",
+        }),
+      });
+      if (context.approvalId) resolvedApprovals.add(context.approvalId);
+      showToast(t("defenseActionSuccess", { action: defenseActionLabel(action), app: appName }));
+      await loadDefense();
+    } catch (error) {
+      showToast(t("defenseActionFailure", { error: error.message }));
+    } finally {
+      defenseActions.delete(key);
+      renderDefense();
+    }
+  }
+
+  async function removeFromWhitelist(sha256, appName) {
+    const normalized = String(sha256 || "").toLowerCase();
+    if (!normalized || defenseActions.has(`remove:${normalized}`)) return;
+    if (!window.confirm(t("confirmWhitelistRemove", { app: appName || normalized.slice(0, 12) }))) return;
+    defenseActions.add(`remove:${normalized}`);
+    renderDefense();
+    try {
+      await requestJSON(`/api/whitelist?sha256=${encodeURIComponent(normalized)}`, { method: "DELETE" });
+      removeWhitelistEntry(normalized);
+      showToast(t("whitelistRemoved", { app: appName || normalized.slice(0, 12) }));
+      renderDefense();
+    } catch (error) {
+      showToast(t("defenseActionFailure", { error: error.message }));
+    } finally {
+      defenseActions.delete(`remove:${normalized}`);
+      renderDefense();
+    }
+  }
+
   $("#clearAlerts").addEventListener("click", () => {
     const keys = new Set(dismissedAlertKeys);
     for (const alert of latestAlerts) keys.add(alertKey(alert));
@@ -1235,15 +1538,15 @@
     }
   }, 30000);
   window.setInterval(() => {
+    if (currentView === "defense" && !appView.hidden) {
+      loadDefense().catch(() => {});
+    }
+  }, 15000);
+  window.setInterval(() => {
     $("#clock").textContent = new Date().toLocaleTimeString(locale());
   }, 1000);
 
-  if (languageSelected) {
-    $("#languageView").hidden = true;
-    loginView.hidden = false;
-    applyLanguage();
-    checkSession();
-  } else {
-    loginView.hidden = true;
-  }
+  loginView.hidden = false;
+  appView.hidden = true;
+  checkSession();
 })();

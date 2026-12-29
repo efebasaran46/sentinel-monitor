@@ -1,10 +1,12 @@
 #include "monitor/alert_server.hpp"
+#include "monitor/json.hpp"
 
 #include <Windows.h>
 
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cctype>
 #include <cstdint>
 #include <iomanip>
@@ -19,7 +21,7 @@
 namespace monitor {
 namespace {
 
-constexpr std::size_t kMaxRequestBytes = 32 * 1024;
+constexpr std::size_t kMaxRequestBytes = 512 * 1024;
 constexpr std::size_t kAgentTokenLength = 64;
 constexpr unsigned int kMaxAlertWindows = 8;
 std::atomic<unsigned int> g_activeAlertWindows{0};
@@ -464,7 +466,7 @@ bool IsProtectedWindowsPath(const std::wstring& imagePath) {
     }
     return true;
 }
-// Anonymous namespace içine bu yardımcı fonksiyonu ekleyin:
+// Add this helper function to the anonymous namespace:
 bool EnableDebugPrivilege() {
     HANDLE token = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token)) {
@@ -472,7 +474,7 @@ bool EnableDebugPrivilege() {
     }
 
     LUID luid{};
-    // SE_DEBUG_NAME yerine doğrudan L"SeDebugPrivilege" yazın:
+    // Use L"SeDebugPrivilege" directly instead of SE_DEBUG_NAME:
     if (!LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &luid)) {
         CloseHandle(token);
         return false;
@@ -552,6 +554,194 @@ TerminateResult TerminateTarget(DWORD pid, const std::string& requestedName) {
                                         : TerminateResult::failed;
 }
 
+const char* ReasonPhrase(unsigned int status) {
+    switch (status) {
+        case 200:
+            return "OK";
+        case 202:
+            return "Accepted";
+        case 400:
+            return "Bad Request";
+        case 401:
+            return "Unauthorized";
+        case 403:
+            return "Forbidden";
+        case 404:
+            return "Not Found";
+        case 409:
+            return "Conflict";
+        case 413:
+            return "Payload Too Large";
+        case 429:
+            return "Too Many Requests";
+        case 503:
+            return "Service Unavailable";
+        case 500:
+        default:
+            return "Internal Server Error";
+    }
+}
+
+enum class Route {
+    Alert,
+    Terminate,
+    Control,
+    Blacklist,
+};
+
+bool TryParseRoute(const std::string& firstLine, Route& route) {
+    if (firstLine == "POST /alert HTTP/1.1" || firstLine == "POST /alert HTTP/1.0") {
+        route = Route::Alert;
+        return true;
+    }
+    if (firstLine == "POST /terminate HTTP/1.1" ||
+        firstLine == "POST /terminate HTTP/1.0") {
+        route = Route::Terminate;
+        return true;
+    }
+    if (firstLine == "POST /control HTTP/1.1" ||
+        firstLine == "POST /control HTTP/1.0") {
+        route = Route::Control;
+        return true;
+    }
+    if (firstLine == "POST /blacklist HTTP/1.1" ||
+        firstLine == "POST /blacklist HTTP/1.0") {
+        route = Route::Blacklist;
+        return true;
+    }
+    return false;
+}
+
+bool ReadUInt32(const JsonValue* value, std::uint32_t& output) {
+    if (value == nullptr) {
+        return false;
+    }
+    if (!value->IsNumber()) {
+        return false;
+    }
+    const double number = value->number;
+    if (number < 0.0 || number > 4294967295.0 || std::floor(number) != number) {
+        return false;
+    }
+    output = static_cast<std::uint32_t>(number);
+    return true;
+}
+
+bool ParseControlCommand(const std::string& body, ProcessControlCommand& command) {
+    JsonValue root;
+    if (!ParseJson(body, root) || !root.IsObject()) {
+        return false;
+    }
+    const JsonValue* action = root.Find("action");
+    if (action == nullptr || !action->IsString() || action->string.empty() ||
+        action->string.size() > 32) {
+        return false;
+    }
+    command.action = action->string;
+
+    const JsonValue* pid = root.Find("pid");
+    if (pid != nullptr) {
+        if (!pid->IsNumber()) {
+            return false;
+        }
+        if (pid->number != 0.0 && !ReadUInt32(pid, command.pid)) {
+            return false;
+        }
+    }
+
+    if (const JsonValue* appName = root.Find("app_name")) {
+        if (!appName->IsString() || appName->string.size() > 260 ||
+            appName->string.find_first_of("/\\:") != std::string::npos) {
+            return false;
+        }
+        command.app_name = appName->string;
+    }
+
+    if (const JsonValue* approvalId = root.Find("approval_id")) {
+        if (!approvalId->IsString() || approvalId->string.size() > 128) {
+            return false;
+        }
+        command.approval_id = approvalId->string;
+    }
+    return true;
+}
+
+bool ParseBlacklistSync(const std::string& body, BlacklistSync& blacklist) {
+    JsonValue root;
+    if (!ParseJson(body, root) || !root.IsObject()) {
+        return false;
+    }
+    if (const JsonValue* version = root.Find("version")) {
+        if (!version->IsString()) {
+            return false;
+        }
+        blacklist.version = version->string;
+    }
+    if (const JsonValue* updatedAt = root.Find("updated_at")) {
+        if (!updatedAt->IsString()) {
+            return false;
+        }
+        blacklist.updated_at = updatedAt->string;
+    }
+    if (const JsonValue* domains = root.Find("domains")) {
+        if (!domains->IsArray()) {
+            return false;
+        }
+        for (const auto& entry : domains->array) {
+            if (!entry.IsString() || entry.string.size() > 253) {
+                return false;
+            }
+            blacklist.domains.push_back(entry.string);
+        }
+    }
+    if (const JsonValue* ips = root.Find("ips")) {
+        if (!ips->IsArray()) {
+            return false;
+        }
+        for (const auto& entry : ips->array) {
+            if (!entry.IsString() || entry.string.size() > 45) {
+                return false;
+            }
+            blacklist.ips.push_back(entry.string);
+        }
+    }
+    if (const JsonValue* ports = root.Find("blocked_ports")) {
+        if (!ports->IsArray()) {
+            return false;
+        }
+        for (const auto& entry : ports->array) {
+            if (!entry.IsNumber() || entry.number < 0.0 || entry.number > 65535.0 ||
+                std::floor(entry.number) != entry.number) {
+                return false;
+            }
+            blacklist.blocked_ports.push_back(static_cast<std::uint16_t>(entry.number));
+        }
+    }
+    if (const JsonValue* hashes = root.Find("whitelisted_hashes")) {
+        if (!hashes->IsArray()) {
+            return false;
+        }
+        for (const auto& entry : hashes->array) {
+            if (!entry.IsString() || entry.string.size() != 64) {
+                return false;
+            }
+            std::string hash;
+            hash.reserve(64);
+            for (const char ch : entry.string) {
+                if (ch >= 'A' && ch <= 'F') {
+                    hash.push_back(static_cast<char>(ch - 'A' + 'a'));
+                } else if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')) {
+                    hash.push_back(ch);
+                } else {
+                    return false;
+                }
+            }
+            blacklist.whitelisted_hashes.push_back(std::move(hash));
+        }
+    }
+    return true;
+}
+
 void SendResponse(SOCKET client, unsigned int status, const char* reason) {
     const std::string response =
         "HTTP/1.1 " + std::to_string(status) + " " + reason +
@@ -587,7 +777,7 @@ bool ShowAlert(const std::string& messageUtf8, const std::string& titleUtf8) {
             std::wstring title;
             if (ToWide(messageUtf8, message) && ToWide(titleUtf8, title)) {
                 MessageBoxW(nullptr, message.c_str(),
-                            title.empty() ? L"Supheli Aktivite Uyarisi" : title.c_str(),
+                            title.empty() ? L"Suspicious Activity Alert" : title.c_str(),
                             MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
             }
         }).detach();
@@ -611,7 +801,7 @@ bool AlertServer::Start() {
 
     listener_ = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener_ == INVALID_SOCKET) {
-        std::cerr << "Uyari dinleyicisi icin socket olusturulamadi.\n";
+        std::cerr << "Could not create socket for alert listener.\n";
         return false;
     }
 
@@ -626,7 +816,7 @@ bool AlertServer::Start() {
     if (bind(listener_, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) ==
             SOCKET_ERROR ||
         listen(listener_, SOMAXCONN) == SOCKET_ERROR) {
-        std::cerr << "Uyari dinleyicisi 127.0.0.1:9090 adresine baglanamadi (Winsock hata kodu "
+        std::cerr << "Could not bind alert listener to 127.0.0.1:9090 (Winsock error code "
                   << WSAGetLastError() << ").\n";
         closesocket(listener_);
         listener_ = INVALID_SOCKET;
@@ -640,7 +830,7 @@ bool AlertServer::Start() {
         running_ = false;
         closesocket(listener_);
         listener_ = INVALID_SOCKET;
-        std::cerr << "Uyari dinleyicisi thread'i baslatilamadi: " << error.what() << '\n';
+        std::cerr << "Could not start alert listener thread: " << error.what() << '\n';
         return false;
     }
     return true;
@@ -671,7 +861,7 @@ void AlertServer::Serve() {
         }
         if (ready == SOCKET_ERROR) {
             if (running_) {
-                std::cerr << "Uyari dinleyicisi select hatasi: " << WSAGetLastError() << '\n';
+                std::cerr << "Alert listener select failed: " << WSAGetLastError() << '\n';
             }
             break;
         }
@@ -679,7 +869,7 @@ void AlertServer::Serve() {
         SOCKET client = accept(server, nullptr, nullptr);
         if (client == INVALID_SOCKET) {
             if (running_) {
-                std::cerr << "Uyari baglantisi kabul edilemedi: " << WSAGetLastError() << '\n';
+                std::cerr << "Could not accept alert connection: " << WSAGetLastError() << '\n';
             }
             continue;
         }
@@ -714,15 +904,12 @@ void AlertServer::HandleClient(SOCKET client) {
             }
 
             const std::string firstLine = request.substr(0, request.find("\r\n"));
-            const bool alertRequest = firstLine == "POST /alert HTTP/1.1" ||
-                                      firstLine == "POST /alert HTTP/1.0";
-            const bool terminateRequest = firstLine == "POST /terminate HTTP/1.1" ||
-                                          firstLine == "POST /terminate HTTP/1.0";
-            if (!alertRequest && !terminateRequest) {
+            Route route = Route::Alert;
+            if (!TryParseRoute(firstLine, route)) {
                 SendResponse(client, 404, "Not Found");
                 return;
             }
-            if (terminateRequest &&
+            if (route != Route::Alert &&
                 !IsAuthorizedTermination(request.substr(0, headerEnd))) {
                 SendResponse(client, 401, "Unauthorized");
                 return;
@@ -747,8 +934,43 @@ void AlertServer::HandleClient(SOCKET client) {
 
     const std::string body = request.substr(bodyStart, bodyLength);
     const std::string firstLine = request.substr(0, request.find("\r\n"));
-    if (firstLine == "POST /terminate HTTP/1.1" ||
-        firstLine == "POST /terminate HTTP/1.0") {
+    Route route = Route::Alert;
+    if (!TryParseRoute(firstLine, route)) {
+        SendResponse(client, 404, "Not Found");
+        return;
+    }
+    if (route == Route::Control) {
+        ProcessControlCommand command;
+        if (!ParseControlCommand(body, command)) {
+            SendResponse(client, 400, "Bad Request");
+            return;
+        }
+        if (!controlHandler_) {
+            SendResponse(client, 503, "Service Unavailable");
+            return;
+        }
+        unsigned int status = 200;
+        controlHandler_(command, status);
+        if (status < 100 || status > 599) {
+            status = 500;
+        }
+        SendResponse(client, status, ReasonPhrase(status));
+        return;
+    }
+    if (route == Route::Blacklist) {
+        BlacklistSync blacklist;
+        if (!ParseBlacklistSync(body, blacklist)) {
+            SendResponse(client, 400, "Bad Request");
+            return;
+        }
+        if (!blacklistHandler_ || !blacklistHandler_(blacklist)) {
+            SendResponse(client, 500, "Internal Server Error");
+            return;
+        }
+        SendResponse(client, 200, "OK");
+        return;
+    }
+    if (route == Route::Terminate) {
         DWORD pid = 0;
         std::string appName;
         if (!ExtractTerminateTarget(body, pid, appName)) {
@@ -786,6 +1008,14 @@ void AlertServer::HandleClient(SOCKET client) {
         return;
     }
     SendResponse(client, 202, "Accepted");
+}
+
+void AlertServer::SetControlHandler(ControlHandler handler) {
+    controlHandler_ = std::move(handler);
+}
+
+void AlertServer::SetBlacklistHandler(BlacklistHandler handler) {
+    blacklistHandler_ = std::move(handler);
 }
 
 }  // namespace monitor

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "monitor/cpu_temperature.hpp"
 #include "monitor/metrics.hpp"
 #include "monitor/network_trace.hpp"
 
@@ -19,6 +20,8 @@ private:
     struct CpuTimes {
         std::uint64_t creationTime{};
         std::uint64_t processTime{};
+        std::uint64_t readBytes{};
+        std::uint64_t writeBytes{};
         std::chrono::steady_clock::time_point sampledAt{};
     };
 
@@ -26,6 +29,7 @@ private:
     std::uint64_t previousSystemIdleTime_{};
     std::uint64_t previousSystemTotalTime_{};
     bool havePreviousSystemTimes_{};
+    CpuTemperatureReader temperatureReader_;
 };
 
 }  // namespace monitor

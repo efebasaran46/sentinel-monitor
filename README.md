@@ -1,165 +1,242 @@
 # Sentinel Monitor
-[Turkish Documentation](README.tr.md)
 
-## Screenshots
+Sentinel Monitor is a local-first Windows endpoint security and telemetry platform. It combines a C++17 endpoint agent with a Go HTTPS service to deliver live process visibility, historical system telemetry, real-time network and DNS enforcement, ransomware behavior containment, and Zero-Trust execution control.
 
-### Live System & Network Dashboard
+## Dashboard Preview
+
+### Live System and Network Telemetry
 ![Live Dashboard](docs/en/dashboard-en.png)
 
-### Security Alerts & Rule Triggers
+### Security Alerts
 ![Security Alerts](docs/en/alerts-en.png)
 
-### Historical Usage (SQLite)
+### Historical Telemetry
 ![Historical Usage](docs/en/history-en.png)
 
-### LAN
+### LAN Access
 ![LAN](docs/en/phone-en.png)
 
+## Architecture
 
-A hybrid system that monitors application-level CPU, RAM, and network activity on a Windows computer, records alerts, and displays live data in a browser.
+Sentinel Monitor runs as two cooperating processes:
 
-The Go service and C++ agent run separately; the JSON format exchanged between them is defined by `contracts/metrics.schema.json`. In addition to `remote_ips`, the contract also includes a list of IP/port pairs named `remote_endpoints` for blocked-destination checks.
+```text
++---------------------------+        HTTP metrics + security events        +---------------------------+
+|  C++ Endpoint Agent       | -------------------------------------------> |  Go HTTPS Service         |
+|  127.0.0.1:9090           | <------------------------------------------- |  127.0.0.1:8081 (agent)   |
+|  ETW / WFP / WMI / WinAPI |   token-protected control + blacklist sync    |  0.0.0.0:8080 (HTTPS/WSS) |
++---------------------------+                                                +-------------+-------------+
+                                                                                           |
+                                                                                  HTTPS + WebSocket
+                                                                                           |
+                                                                                 +---------v---------+
+                                                                                 | Web Dashboard     |
+                                                                                 | SQLite + Analyzer |
+                                                                                 +-------------------+
+```
+
+- **C++ endpoint agent (`cpp-agent`)**: collects per-process and system telemetry, enforces Active Defense policies, and reports structured security events to the Go service.
+- **Go service (`go-service`)**: exposes the authenticated HTTPS dashboard and WebSocket stream, validates the 15-field metrics contract, runs alert and threat-intelligence analysis, persists history in SQLite, and relays token-protected control commands to the agent.
+- **Embedded web dashboard**: self-contained HTML, CSS, and JavaScript assets compiled into the Go binary; no Node.js runtime or external web server is required.
+
+The metrics contract is defined in `contracts/metrics.schema.json`, including per-process disk I/O, system disk usage, and the nullable CPU temperature field.
+
+## Quick Start: Setup and Launch
+
+### One-Click Installation with `SentinelSetup.exe`
+
+`SentinelSetup.exe` provides the recommended installation path for Windows 10/11.
+
+1. Keep `SentinelSetup.exe` alongside `monitor.exe` and `cpp-agent.exe` (or within the same project tree).
+2. Run `SentinelSetup.exe` and approve the Windows Administrator (UAC) prompt.
+3. Confirm installation to `C:\Program Files\SentinelEDR`. The installer copies the launcher, Go service, and C++ agent, creates a **Sentinel Monitor** Desktop shortcut, and starts the installed `SentinelLauncher.exe`.
+4. Complete the first-run credential prompt. The launcher provisions security material, starts both services, and opens `https://localhost:8080` when the HTTPS health check passes.
+
+No PowerShell, Python, or external runtime is required.
+
+### Portable Launch with `SentinelLauncher.exe`
+
+`SentinelLauncher.exe` provides the same secure launch workflow without installing to Program Files.
+
+1. Run `SentinelLauncher.exe` from the directory containing `monitor.exe` and `cpp-agent.exe`, or from the repository root where both binaries are discovered automatically.
+2. On first run, enter a username and a password of at least 12 characters.
+3. Approve the UAC prompt when the elevated C++ agent starts.
+4. Sign in to the dashboard at `https://localhost:8080`.
+
+Subsequent launches reuse the encrypted configuration. Run `SentinelLauncher.exe --configure` to replace the saved username, password, and agent token.
+
+### First-Run Provisioning and Security Flow
+
+The native launcher performs all provisioning automatically:
+
+- **Credential protection**: the username, password, and generated 64-character hexadecimal `SENTINEL_AGENT_TOKEN` are encrypted with Windows DPAPI in `%LOCALAPPDATA%\SentinelEDR\config.dat`.
+- **Certificate lifecycle**: a local certificate authority is created or reused under `%LOCALAPPDATA%\KasaLocalCA`, and a server certificate covering `localhost`, the computer name, loopback addresses, and current local IP addresses is generated under `%LOCALAPPDATA%\SentinelEDR\certs`.
+- **Trust establishment**: the CA is added to the current user's Windows trusted root store with `certutil`; no PowerShell is invoked.
+- **Controlled startup**: the Go service starts hidden at `HIGH` priority, the C++ agent starts elevated through UAC at `HIGH` priority, and both receive the same agent token through the inherited environment.
+- **Readiness verification**: the launcher waits for `https://localhost:8080/healthz` over TLS using the local CA before opening the browser.
+
+### Runtime Locations
+
+| Path | Purpose |
+|---|---|
+| `C:\Program Files\SentinelEDR\` | Installed launcher, monitor, and agent binaries |
+| `%LOCALAPPDATA%\SentinelEDR\config.dat` | DPAPI-encrypted credentials and agent token |
+| `%LOCALAPPDATA%\SentinelEDR\certs\` | Server certificate and private key |
+| `%LOCALAPPDATA%\SentinelEDR\monitor.db` | SQLite telemetry, alerts, security events, and whitelist |
+| `%LOCALAPPDATA%\SentinelEDR\monitor.log` | Go service runtime log |
+| `%LOCALAPPDATA%\KasaLocalCA\` | Local CA certificate and private signing key |
+
+## Telemetry and Metrics
+
+The agent sends one structured metrics object per process every second to the Go service on `127.0.0.1:8081/api/metrics`. The service validates every field against the strict 15-field contract before live distribution, alert evaluation, and per-minute aggregation.
+
+### Live Process Telemetry
+
+- Per-process CPU utilization and working-set memory.
+- Per-process upload and download rates from Kernel ETW network accounting.
+- Remote IP addresses and IP/port endpoints, with provider labels for known public DNS and Microsoft Azure ranges.
+- **Per-process Disk I/O**: `disk_read_bytes_per_sec` and `disk_write_bytes_per_sec`, calculated from process I/O counter deltas.
+
+### System Health Metrics
+
+- **System CPU and memory**: aggregate CPU percentage and total physical memory in MiB.
+- **System disk usage**: `system_disk_percent` reports used capacity percentage on the Windows system drive.
+- **CPU temperature**: `cpu_temperature_c` reads ACPI thermal zones through WMI `MSAcpi_ThermalZoneTemperature` and reports the average Celsius reading. Systems without a compatible sensor report `null` in JSON and `N/A` in the dashboard; this does not affect other telemetry.
+
+### Persistence, History, and Export
+
+- Live metrics stream to the dashboard over WebSocket and are not written to disk.
+- Per-minute summaries are persisted to SQLite with disk read/write averages, system disk percentage, and nullable average CPU temperature.
+- The History view groups samples by application and minute, supports PID/application/time filters, and exports visible filtered records as JSON or CSV.
+- Retention defaults to 90 days (`MONITOR_RETENTION_DAYS`), with scheduled pruning, SQLite vacuum, and WAL truncation.
+
+## Active Defense Modules
+
+### WFP Real-Time Network & DNS Shield
+
+The agent enforces network policy at the Windows Filtering Platform (WFP) ALE Connect layers for IPv4 and IPv6.
+
+- **Blacklist enforcement**: configured blocked IP addresses, blocked ports, and synchronized domain indicators are converted into WFP block filters.
+- **DNS monitoring and containment**: an ETW `Microsoft-Windows-DNS-Client` session observes DNS queries (event ID 3008), matches blocked domains and subdomains, resolves the destination, installs IPv4/IPv6 block filters, and emits a `BLOCKED_NETWORK` security event.
+- **Threat-intelligence synchronization**: the Go service periodically pushes a versioned `BlacklistSync` snapshot containing domains, IPs, blocked ports, and whitelisted hashes to the agent.
+- **Automatic process network isolation**: detected ransomware processes are blocked at the application-ID layer for both IPv4 and IPv6.
+- **Event correlation**: WFP classify-drop events generated by Sentinel filters are matched back to the responsible process and displayed in the Active Defense view and desktop notifications.
+
+### Anti-Ransomware Honeypot, Canary & Entropy Shield
+
+The agent deploys canary documents in the user's Desktop, Documents, and Pictures folders to detect destructive file activity early.
+
+- **Canary files**: randomized `.sentinel_canary_<hex>.docx` and `.pdf` files are created and monitored with directory change notifications plus periodic integrity checks.
+- **Trigger conditions**: `CANARY_MODIFIED` for any change to a canary, `ENTROPY_SPIKE` when Shannon entropy reaches or exceeds 7.2 and rises sharply from baseline, and `MASS_MODIFICATION` when at least eight distinct files are modified within a five-second window.
+- **Containment**: the agent identifies the most recently started suspicious process, suspends it, applies WFP network isolation, emits a `RANSOMWARE_SUSPENDED` event, and raises a desktop notification.
+- **Operator response**: the suspended process can be terminated or resumed from the Active Defense dashboard.
+
+### Zero-Trust Execution & Authenticode Guard
+
+The agent continuously evaluates new process creation and executable image loads using ETW process and image-load events.
+
+- **Authenticode verification**: executable and module signatures are validated with WinVerifyTrust and classified as `VALID`, `UNSIGNED`, `INVALID`, `UNTRUSTED`, or `VERIFICATION_ERROR`.
+- **Risk inspection**: SHA-256 hashing, PE header anomaly checks, high-risk user-writable path detection, parent-process risk, and unsigned module loading in high-risk locations contribute to the decision.
+- **Default-deny execution**: suspicious unsigned, invalidly signed, anomalous, or high-risk-path processes are suspended before they can operate and reported as `ZERO_TRUST_SUSPICIOUS_EXECUTION` with a unique approval ID.
+- **Decision workflow**: an operator can **Allow** (resume the process) or **Deny** (terminate the process). Decisions are recorded as `ZERO_TRUST_DECISION` events.
+- **Whitelist reputation**: SHA-256 hashes stored in the persistent execution whitelist are synchronized to the agent. Future executions matching a whitelisted hash are approved automatically.
+- **Process control safety**: suspend, resume, and terminate operations revalidate PID-to-executable identity, reject PID 4 and below, refuse protected Windows paths, and require the shared `SENTINEL_AGENT_TOKEN`.
+
+### Quarantine and Execution Whitelist
+
+- **Quarantine** isolates a suspicious process by installing WFP application block filters for its executable across IPv4 and IPv6, then suspends it. Because enforcement is tied to executable identity, the process cannot communicate with local or remote networks while contained.
+- **Execution whitelist** persists SHA-256 hashes, process names, paths, and timestamps in SQLite. Whitelisted binaries are synchronized to the agent, bypass future Zero-Trust suspension, and are automatically approved when previously suspended. Entries can be reviewed and removed from the Active Defense view.
+
+### Alerting and Threat Correlation
+
+- Threshold, anomaly, data-exfiltration, blocked-destination, and threat-intelligence rules run in the Go analyzer.
+- Alerts are stored immediately, pushed to the agent over `127.0.0.1:9090/alert` for desktop notification, and broadcast over WebSocket.
+- Repeated alerts for the same application are suppressed for a configurable cooldown period.
+- Structured security events are persisted in SQLite and correlated with the live process snapshot and Active Defense panels.
+
+## Embedded Security Dashboard
+
+The dashboard is fully embedded in the Go service and includes:
+
+- **Live Monitoring**: system metric cards for CPU, RAM, download/upload speed, system disk usage, and CPU temperature; a grouped process table with CPU, RAM, network, disk read/write, remote IPs, and sorting/search.
+- **Usage History**: per-minute application summaries with disk read/write averages and temperature, plus JSON/CSV export.
+- **Security Alerts**: active alerts with application, PID, severity, rule, and remote destinations.
+- **Active Defense**: pending Zero-Trust approvals, ransomware suspensions, blocked network connections, recent execution decisions, and whitelist management.
+- **Phone QR**: generates a local QR code for an authenticated session using a selected private LAN address; no third-party service receives the address.
+
+## Network Ports and Security Model
+
+| Port | Binding | Protocol | Purpose |
+|---|---|---|---|
+| `8080` | `0.0.0.0` | HTTPS + WSS | Authenticated dashboard, APIs, and live WebSocket stream |
+| `8081` | `127.0.0.1` | HTTP | Loopback-only agent metrics and security-event ingestion |
+| `9090` | `127.0.0.1` | HTTP | Loopback-only token-protected agent control and blacklist sync |
+
+- Dashboard sessions use HttpOnly, SameSite=Strict, Secure cookies.
+- Control commands are relayed through the Go service and require the same 64-character `SENTINEL_AGENT_TOKEN` in both processes.
+- A token mismatch returns HTTP 502 from the Go API and HTTP 401 from the agent; protected-process refusal returns HTTP 403.
+- The metrics and security-event endpoints reject non-loopback requests.
+- The generated CA is trusted only for the current Windows user. Other devices must import `%LOCALAPPDATA%\KasaLocalCA\root.cer`. Restrict port 8080 with Windows Firewall and never expose it to the public internet.
 
 ## Requirements
 
-- Windows 10/11 and Windows SDK
-- CMake 3.20+
-- Go 1.22+
-- Python 3 and `cryptography` only when using the `.py` certificate-setup fallback (`py -3 -m pip install cryptography`)
-- Visual Studio C++ Build Tools or MinGW-w64 to compile the C++ agent
+- Windows 10 or Windows 11 (x64).
+- Administrator privileges for full Active Defense: Kernel ETW session, WFP filters, and process control.
+- No PowerShell, Python, Node.js, or external runtime is required to install or run the launcher.
+- For source builds: Go 1.22+, CMake 3.20+, and Visual Studio C++ Build Tools or MinGW-w64 with the Windows SDK.
 
-## Running the Application
+## Developer Guide: Build from Source
 
-### 1. Start the Go service
+All build commands are intended for developers. End users should use `SentinelSetup.exe` or `SentinelLauncher.exe`.
 
-In a PowerShell window:
+### Build the Go Service and Native Launcher
+
+Run from `go-service/`:
 
 ```powershell
-Set-Location .\go-service
-$env:MONITOR_USERNAME = "admin"
-$env:MONITOR_PASSWORD = "A-STRONG-PASSWORD-OF-AT-LEAST-12-CHARACTERS"
-$bytes = New-Object byte[] 32
-$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-$token = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
-[Environment]::SetEnvironmentVariable("SENTINEL_AGENT_TOKEN", $token, "User")
-$env:SENTINEL_AGENT_TOKEN = $token
 go test ./...
+go vet ./...
 go build ./cmd/monitor
+go build -o ..\SentinelLauncher.exe ./cmd/launcher
+Copy-Item ..\SentinelLauncher.exe ..\SentinelSetup.exe
 ```
 
-`starter.ps1` searches its own folder and subfolders for `monitor.exe`, `cpp-agent.exe`, and the certificate setup tool. It prefers `sertificate\dist\setup_local_https.exe`; if that is absent, it runs `setup_local_https.py` and requires Python 3 with `cryptography`. The setup creates a local CA under `%LOCALAPPDATA%\KasaLocalCA`, adds it to the current Windows user's trusted root store, and creates the server certificate and key under `sertificate\certs`. The certificate covers `localhost`, the computer name, and current local IP addresses. Open `https://localhost:8080` locally or `https://<computer-IP-address>:8080` from another device.
+After editing embedded dashboard assets under `go-service/internal/httpapi/web/`, rebuild `monitor.exe` so the `go:embed` bundle is updated.
 
-On first visit, choose Türkçe or English. The dashboard remembers the choice in that browser; use the language control in the top bar to change it later. After signing in, select **Phone QR**, choose the computer's LAN address, and scan the QR code with a phone on the same network. The code is generated locally by the Go service and opens the HTTPS dashboard directly.
+### Build the C++ Agent
 
-The host Windows user trusts this CA automatically after setup. To avoid certificate warnings on a phone or another computer, import `%LOCALAPPDATA%\KasaLocalCA\root.cer` into that device's trusted root store. Never share `root-key.pem`; it is the CA's private signing key. The generated server files are ignored by Git.
-
-To use your own trusted certificate, set both paths before starting the launcher; this skips Python certificate setup:
+Run from the repository root:
 
 ```powershell
-$env:MONITOR_TLS_CERT_FILE = "C:\certs\monitor.crt"
-$env:MONITOR_TLS_KEY_FILE = "C:\certs\monitor.key"
-```
-
-The two variables must both be set, and the certificate must be valid for the hostname/IP. The C++ agent sends metrics over HTTP to a separate listener bound only to `127.0.0.1:8081`.
-
-**Security warning:** The generated CA is trusted only by the current Windows user; other clients need its public `root.cer` installed separately. Restrict port 8080 with Windows Firewall, and never expose it to the public internet or forward the port from a router.
-
-### 2. Build the C++ agent and start both services
-
-From the project root in the same PowerShell window:
-
-```powershell
-cmake -S .\cpp-agent -B .\cpp-agent\build
-cmake --build .\cpp-agent\build --config Release
-.\starter.ps1
-```
-
-The launcher loads the user-level `SENTINEL_AGENT_TOKEN` into its process environment before starting the Go service and elevated agent; approve the UAC prompt. Both processes are started with the Windows `HIGH` priority class. Close any old Go service and agent before running it. The agent sends metrics to the local Go service every second. Alert rules forward alerts to `127.0.0.1:9090/alert`. When the same 64-character hexadecimal `SENTINEL_AGENT_TOKEN` is configured in both services, authenticated dashboard users can use the **Close application** button in the live-process table. It asks for confirmation, then requests termination of all currently listed processes grouped under that application name. The agent rechecks each PID and executable name and refuses to terminate itself or Windows-directory processes. Review the confirmation carefully because unsaved work may be lost. Generate a random shared token rather than using the documentation placeholder.
-
-**Troubleshooting a token mismatch:** The Windows user-level (`User`) token and an already-open PowerShell process-level (`Process`) token can differ. Compare them without printing either value:
-
-```powershell
-$userToken = [Environment]::GetEnvironmentVariable("SENTINEL_AGENT_TOKEN", "User")
-[pscustomobject]@{
-    UserTokenValid = $userToken -match '^[0-9a-fA-F]{64}$'
-    ProcessMatchesUser = $env:SENTINEL_AGENT_TOKEN -ceq $userToken
-}
-```
-
-`starter.ps1` uses the user-level value. After changing the token in Windows settings, close old service/agent processes and launch both again with `.\starter.ps1`; running processes do not receive environment changes. Agent HTTP 401 means the Go service and agent tokens differ; HTTP 403 means the agent refused a protected process. Do not print or share the token in logs or screenshots.
-
-Dashboard termination requests pass through the Go service before reaching the C++ agent, so a successful direct request to `127.0.0.1:9090/terminate` does not verify the Go service's token. Start both processes with the same `SENTINEL_AGENT_TOKEN` and restart both after changing it. The agent returns 401 when the tokens do not match and 403 when it refuses to terminate a protected process.
-
-### 3. Connect from a phone or another LAN device
-
-Connect the phone to the same Wi-Fi/LAN, sign in to the dashboard, and scan the QR code from **Phone QR**. Import `%LOCALAPPDATA%\KasaLocalCA\root.cer` into the phone's trusted certificate store first if it does not trust the HTTPS connection. If Windows Firewall blocks incoming TCP connections on port 8080, add an allow rule in an elevated PowerShell window restricted to trusted private networks:
-
-```powershell
-New-NetFirewallRule -DisplayName "Suspicious Activity Monitor" `
-    -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 -Profile Private
-```
-
-## Services and Features
-
-- **C++ agent (`cpp-agent`)**: Checks for administrator privileges; collects per-process CPU/RAM usage and active remote IP/port information; counts network bytes by PID using Kernel-Network ETW; sends metrics to the Go service using WinHTTP; displays desktop alerts; and handles token-protected, identity-checked process termination requests on loopback.
-- **Go service (`go-service`)**: Serves the authenticated dashboard over HTTPS; accepts local agent metrics over HTTP on `127.0.0.1:8081`; distributes live updates over WebSocket; applies threshold and anomaly rules; stores per-minute SQLite summaries and real-time alert records; and provides process-control and history APIs.
-- **Embedded web dashboard**: HTML, CSS, and JavaScript are embedded in the Go binary using `go:embed`; Node.js or an external web server is not required. The dashboard provides live CPU/RAM/network views, process search and sorting, historical usage, and alert panels.
-
-The live process table keeps each application on one compact row and combines its PIDs and resource totals. Remote IP addresses are shown in compact chips without increasing the row height. When more than two addresses are present, a **+N more** button opens the complete list. Known public DNS and Microsoft Azure addresses show a provider label. Selecting an address opens the corresponding RDAP lookup in a new tab only after the user chooses the link; the dashboard does not send IP addresses to RDAP automatically.
-
-The usage-history screen groups samples from the same application in the same minute, so processes with the same executable name, such as multiple `steam.exe` processes, are displayed as one application resource row with a process count instead of separate noisy entries. The filtered visible history can be downloaded as JSON or CSV with one button in each format.
-
-The dashboard and APIs are served over HTTPS. The separate HTTP metrics listener is bound only to loopback. `/api/history`, `/api/capabilities`, process-control APIs, and `/ws` require authentication. Summaries are written to SQLite every minute, while live metrics are not saved to disk.
-
-The live-process table's **Close application** button requests termination of
-all currently listed PIDs grouped under the selected application name, after
-user confirmation. The API also supports one current PID at a time through
-`POST /api/processes/terminate` with `{"pid":1234,"app_name":"example.exe"}`.
-It requires an authenticated session and the same configured agent token in
-both services.
-
-## Configuration
-
-Go service environment variables:
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `MONITOR_ADDR` | `0.0.0.0:8080` | Dashboard listen address |
-| `MONITOR_TLS_CERT_FILE` | `../sertificate/certs/localhost.crt` | Optional certificate path override |
-| `MONITOR_TLS_KEY_FILE` | `../sertificate/certs/localhost-key.pem` | Optional private key path override |
-| `MONITOR_DB_PATH` | `monitor.db` | SQLite database file |
-| `MONITOR_USERNAME` | Required | Login username |
-| `MONITOR_PASSWORD` | Required | Password of at least 12 characters |
-| `SENTINEL_AGENT_TOKEN` | Empty | Optional 64-character hex secret; same value in both services enables process termination |
-| `MONITOR_CPU_THRESHOLD` | `85` | CPU alert threshold (%) |
-| `MONITOR_UPLOAD_THRESHOLD_BYTES` | `5242880` | Per-second upload alert threshold (5 MiB) |
-| `MONITOR_ALERT_COOLDOWN` | `60s` | Alert cooldown period for the same application |
-| `MONITOR_BLOCKED_IPS` | Empty | Comma-separated blocked IPv4/IPv6 addresses |
-| `MONITOR_BLOCKED_PORTS` | Empty | Comma-separated blocked ports (1-65535) |
-
-See [`go-service/README.md`](go-service/README.md) for all service API endpoints and additional settings.
-
-## Development Checks
-
-Go tests and build:
-
-```powershell
-Set-Location .\go-service
-go test ./...
-go build ./cmd/monitor
-```
-
-C++ build:
-
-```powershell
-cmake -S .\cpp-agent -B .\cpp-agent\build
+cmake -S .\cpp-agent -B .\cpp-agent\build -DCMAKE_BUILD_TYPE=Release
 cmake --build .\cpp-agent\build --config Release
 ```
-## Known Limitations & Measurement Variance
 
-- **Sampling Window Variance:** Real-time CPU and RAM readings may show minor variance compared to Windows Task Manager due to 1-second sampling interval alignment and OS-level access restrictions on protected system processes.
-- **Short-Lived Processes:** Processes that spawn and terminate within a single 1-second polling window—or trailing ETW network packets from recently closed applications—may appear slightly delayed or be omitted from the current snapshot.
-- **Privilege Requirement:** Per-process network byte tracking relies on an active Windows Kernel ETW (`NT Kernel Logger`) session and therefore requires Administrator privileges.
-#Running Code
-Use to **starter.ps1** for running
+With Visual Studio multi-config generators, configure without `-DCMAKE_BUILD_TYPE=Release` and pass `--config Release` to the build command. With Ninja, configure with `-DCMAKE_BUILD_TYPE=Release` and omit `--config`. If an existing CMake cache references a different absolute path, use a fresh build directory.
+
+### Build Outputs
+
+- `go-service/monitor.exe`: Go HTTPS service with embedded dashboard.
+- `cpp-agent/build/bin/cpp-agent.exe` or `cpp-agent/build/cpp-agent.exe` depending on generator: C++ endpoint agent.
+- `SentinelLauncher.exe`: portable launcher and provisioner.
+- `SentinelSetup.exe`: setup-branded copy of the launcher with the optional Program Files installation prompt.
+
+### Repository Layout
+
+| Path | Description |
+|---|---|
+| `go-service/` | Go service, embedded dashboard, launcher, and tests |
+| `cpp-agent/` | C++17 agent, Active Defense modules, and CMake configuration |
+| `contracts/metrics.schema.json` | Source-of-truth JSON contract for metrics, events, control commands, and blacklist sync |
+| `sertificate/` | Legacy certificate tooling kept for compatibility; not used by the native launcher |
+
+Detailed service configuration, API endpoints, and WebSocket message contracts are documented in [`go-service/README.md`](go-service/README.md).
+
+## Operational Notes and Limitations
+
+- **Measurement variance**: CPU/RAM readings can differ slightly from Task Manager due to one-second sampling alignment and protected-process access restrictions.
+- **Short-lived processes**: processes that start and exit between polling intervals may be absent from snapshots.
+- **Temperature availability**: virtual machines and desktops without a compatible ACPI thermal zone report `null`/`N/A`.
+- **Administrator requirement**: Kernel ETW network accounting, WFP enforcement, and process suspension/termination require an elevated agent.
+- **Port conflicts**: the launcher refuses to start if ports 8080 or 9090 are already in use; stop existing service or agent processes first.
+- **Certificate changes**: if local CA files are removed or regenerated, re-import `root.cer` on any LAN client devices.

@@ -16,11 +16,12 @@ const (
 )
 
 type webSocketClient struct {
-	conn     *websocket.Conn
-	send     chan []byte
-	done     chan struct{}
-	once     sync.Once
-	validate func() bool
+	conn      *websocket.Conn
+	send      chan []byte
+	done      chan struct{}
+	once      sync.Once
+	validate  func() bool
+	onMessage func([]byte)
 }
 
 func (c *webSocketClient) close() {
@@ -120,7 +121,7 @@ func (h *hub) writePump(client *webSocketClient) {
 
 func (h *hub) readPump(client *webSocketClient) {
 	defer h.unregister(client)
-	client.conn.SetReadLimit(1024)
+	client.conn.SetReadLimit(4096)
 	_ = client.conn.SetReadDeadline(time.Now().Add(webSocketPongWait))
 	client.conn.SetPongHandler(func(string) error {
 		if client.validate != nil && !client.validate() {
@@ -129,11 +130,15 @@ func (h *hub) readPump(client *webSocketClient) {
 		return client.conn.SetReadDeadline(time.Now().Add(webSocketPongWait))
 	})
 	for {
-		if _, _, err := client.conn.ReadMessage(); err != nil {
+		messageType, payload, err := client.conn.ReadMessage()
+		if err != nil {
 			return
 		}
 		if client.validate != nil && !client.validate() {
 			return
+		}
+		if messageType == websocket.TextMessage && client.onMessage != nil {
+			client.onMessage(payload)
 		}
 	}
 }

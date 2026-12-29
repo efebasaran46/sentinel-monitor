@@ -138,7 +138,8 @@ void AddIpv6Connections(std::map<std::uint32_t, std::set<std::string>>& addresse
 }
 
 bool ReadProcessDetails(DWORD pid, std::string& appName, double& ramMb,
-                        std::uint64_t& creationTimestamp, std::uint64_t& processTime) {
+                        std::uint64_t& creationTimestamp, std::uint64_t& processTime,
+                        std::uint64_t& readBytes, std::uint64_t& writeBytes) {
     HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
     if (process == nullptr) {
         return false;
@@ -152,11 +153,13 @@ bool ReadProcessDetails(DWORD pid, std::string& appName, double& ramMb,
     FILETIME userTime{};
     PROCESS_MEMORY_COUNTERS memory{};
     memory.cb = sizeof(memory);
+    IO_COUNTERS ioCounters{};
 
     const bool gotPath = QueryFullProcessImageNameW(process, 0, path.data(), &pathLength) != FALSE;
     const bool gotTimes = GetProcessTimes(process, &creationFileTime, &exitTime,
                                           &kernelTime, &userTime) != FALSE;
     const bool gotMemory = GetProcessMemoryInfo(process, &memory, sizeof(memory)) != FALSE;
+    const bool gotIo = GetProcessIoCounters(process, &ioCounters) != FALSE;
     CloseHandle(process);
 
     if (!gotPath || !gotTimes || !gotMemory) {
@@ -176,7 +179,31 @@ bool ReadProcessDetails(DWORD pid, std::string& appName, double& ramMb,
     ramMb = static_cast<double>(memory.WorkingSetSize) / (1024.0 * 1024.0);
     creationTimestamp = FileTimeValue(creationFileTime);
     processTime = FileTimeValue(kernelTime) + FileTimeValue(userTime);
+    readBytes = gotIo ? ioCounters.ReadTransferCount : 0;
+    writeBytes = gotIo ? ioCounters.WriteTransferCount : 0;
     return true;
+}
+
+double SystemDiskPercent() {
+    std::array<wchar_t, MAX_PATH> windowsDirectory{};
+    if (GetWindowsDirectoryW(windowsDirectory.data(), static_cast<UINT>(windowsDirectory.size())) < 3) {
+        return 0.0;
+    }
+    std::wstring root{windowsDirectory.data(), 3};
+    if (root.size() < 2 || root[1] != L':') {
+        return 0.0;
+    }
+    root += L"\\";
+
+    ULARGE_INTEGER availableToCaller{};
+    ULARGE_INTEGER totalBytes{};
+    ULARGE_INTEGER totalFreeBytes{};
+    if (!GetDiskFreeSpaceExW(root.c_str(), &availableToCaller, &totalBytes, &totalFreeBytes) ||
+        totalBytes.QuadPart == 0 || totalFreeBytes.QuadPart > totalBytes.QuadPart) {
+        return 0.0;
+    }
+    const double used = static_cast<double>(totalBytes.QuadPart - totalFreeBytes.QuadPart);
+    return std::clamp(used * 100.0 / static_cast<double>(totalBytes.QuadPart), 0.0, 100.0);
 }
 
 }  // namespace
@@ -221,6 +248,9 @@ std::map<std::uint32_t, ProcessMetrics> ProcessCollector::Collect(
                       (1024.0 * 1024.0);
     }
 
+    const double systemDiskPercent = SystemDiskPercent();
+    const auto cpuTemperature = temperatureReader_.ReadCelsius();
+
     SYSTEM_INFO systemInfo{};
     GetSystemInfo(&systemInfo);
     const DWORD logicalProcessorCount = std::max<DWORD>(1, systemInfo.dwNumberOfProcessors);
@@ -255,27 +285,41 @@ std::map<std::uint32_t, ProcessMetrics> ProcessCollector::Collect(
         double ramMb = 0;
         std::uint64_t creationTime = 0;
         std::uint64_t processTime = 0;
-        if (!ReadProcessDetails(pid, appName, ramMb, creationTime, processTime)) {
+        std::uint64_t readBytes = 0;
+        std::uint64_t writeBytes = 0;
+        if (!ReadProcessDetails(pid, appName, ramMb, creationTime, processTime,
+                                readBytes, writeBytes)) {
             continue;
         }
 
         double cpuPercent = 0;
+        double diskReadBytesPerSec = 0;
+        double diskWriteBytesPerSec = 0;
         const auto previous = previousTimes_.find(pid);
         if (previous != previousTimes_.end() &&
-            creationTime == previous->second.creationTime &&
-            processTime >= previous->second.processTime) {
-            const auto elapsedProcess = processTime - previous->second.processTime;
+            creationTime == previous->second.creationTime) {
             const auto elapsedWall = std::chrono::duration<double>(
                 sampleTime - previous->second.sampledAt).count();
-            if (elapsedWall > 0) {
-                constexpr double kFileTimeUnitsPerSecond = 10'000'000.0;
+            constexpr double kFileTimeUnitsPerSecond = 10'000'000.0;
+            if (processTime >= previous->second.processTime && elapsedWall > 0) {
+                const auto elapsedProcess = processTime - previous->second.processTime;
                 cpuPercent = static_cast<double>(elapsedProcess) * 100.0 /
                              (kFileTimeUnitsPerSecond * elapsedWall *
                               static_cast<double>(logicalProcessorCount));
                 cpuPercent = std::clamp(cpuPercent, 0.0, 100.0);
             }
+            if (elapsedWall > 0) {
+                if (readBytes >= previous->second.readBytes) {
+                    diskReadBytesPerSec =
+                        static_cast<double>(readBytes - previous->second.readBytes) / elapsedWall;
+                }
+                if (writeBytes >= previous->second.writeBytes) {
+                    diskWriteBytesPerSec =
+                        static_cast<double>(writeBytes - previous->second.writeBytes) / elapsedWall;
+                }
+            }
         }
-        currentTimes.emplace(pid, CpuTimes{creationTime, processTime, sampleTime});
+        currentTimes.emplace(pid, CpuTimes{creationTime, processTime, readBytes, writeBytes, sampleTime});
 
         ProcessMetrics item;
         item.timestamp = timestamp;
@@ -285,6 +329,10 @@ std::map<std::uint32_t, ProcessMetrics> ProcessCollector::Collect(
         item.ram_mb = ramMb;
         item.system_cpu_percent = systemCpuPercent;
         item.system_ram_mb = systemRamMb;
+        item.system_disk_percent = systemDiskPercent;
+        item.cpu_temperature_c = cpuTemperature;
+        item.disk_read_bytes_per_sec = diskReadBytesPerSec;
+        item.disk_write_bytes_per_sec = diskWriteBytesPerSec;
 
         const auto addresses = remoteAddresses.find(pid);
         if (addresses != remoteAddresses.end()) {

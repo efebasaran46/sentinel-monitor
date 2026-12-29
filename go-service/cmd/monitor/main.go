@@ -17,11 +17,14 @@ import (
 	"supheli-aktivite-araci/go-service/internal/auth"
 	"supheli-aktivite-araci/go-service/internal/httpapi"
 	"supheli-aktivite-araci/go-service/internal/store"
+	"supheli-aktivite-araci/go-service/internal/threatintel"
 )
 
 const (
 	agentAlertURL     = "http://127.0.0.1:9090/alert"
 	agentTerminateURL = "http://127.0.0.1:9090/terminate"
+	agentControlURL   = "http://127.0.0.1:9090/control"
+	agentBlacklistURL = "http://127.0.0.1:9090/blacklist"
 	agentMetricsAddr  = "127.0.0.1:8081"
 )
 
@@ -61,6 +64,13 @@ func run() error {
 		}
 	}()
 
+	intelIPs := make([]string, 0, len(cfg.alertConfig.BlockedIPs))
+	for _, address := range cfg.alertConfig.BlockedIPs {
+		intelIPs = append(intelIPs, address.String())
+	}
+	intel := threatintel.New(cfg.blockedDomains, intelIPs, cfg.alertConfig.BlockedPorts)
+	cfg.alertConfig.ThreatIntel = intel
+
 	sessions := auth.NewManager(cfg.username, cfg.password, 8*time.Hour)
 	api := httpapi.New(
 		database,
@@ -70,10 +80,13 @@ func run() error {
 		httpapi.Options{
 			AgentAlertURL:     agentAlertURL,
 			ProcessControlURL: agentTerminateURL,
+			AgentControlURL:   agentControlURL,
+			AgentBlacklistURL: agentBlacklistURL,
 			AgentToken:        cfg.agentToken,
 			HistoryRetention:  time.Duration(cfg.retentionDays) * 24 * time.Hour,
 			ConnectPort:       connectPort,
 			SecureCookie:      true,
+			ThreatIntel:       intel,
 			Logger:            logger,
 		},
 	)

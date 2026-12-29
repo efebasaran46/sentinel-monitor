@@ -33,7 +33,7 @@ def load_or_create_ca():
     key_exists = CA_KEY_FILE.exists()
     certificate_exists = CA_CERT_FILE.exists()
     if key_exists != certificate_exists:
-        raise RuntimeError("Yerel CA dosyalarından yalnızca biri var; güvenli kurulum için dosyaları kontrol edin.")
+        raise RuntimeError("Only one of the local CA files exists; check the files for a secure setup.")
 
     if key_exists:
         private_key = serialization.load_pem_private_key(CA_KEY_FILE.read_bytes(), password=None)
@@ -47,7 +47,7 @@ def load_or_create_ca():
             serialization.PublicFormat.SubjectPublicKeyInfo,
         )
         if key_public_bytes != cert_public_bytes:
-            raise RuntimeError("Yerel CA sertifikası ile özel anahtarı eşleşmiyor.")
+            raise RuntimeError("The local CA certificate and private key do not match.")
         if certificate_is_current(certificate):
             return private_key, certificate
 
@@ -191,7 +191,7 @@ def server_certificate_matches_ca(ca_certificate):
 
 def trust_local_ca(certificate):
     if os.name != "nt":
-        raise RuntimeError("Bu kurulum betiği Windows'un kullanıcı sertifika deposu içindir.")
+        raise RuntimeError("This setup script is for the Windows user certificate store.")
     trusted = {
         encoded
         for encoded, encoding, _ in ssl.enum_certificates("ROOT")
@@ -206,7 +206,7 @@ def trust_local_ca(certificate):
         check=False,
     )
     if result.returncode:
-        raise RuntimeError(f"Windows kullanıcı sertifika deposuna eklenemedi: {result.stderr.strip()}")
+        raise RuntimeError(f"Could not add the certificate to the Windows user store: {result.stderr.strip()}")
 
 
 def main():
@@ -214,10 +214,10 @@ def main():
     trust_local_ca(ca_certificate)
     if not server_certificate_matches_ca(ca_certificate):
         create_server_certificate(ca_key, ca_certificate)
-    print("Yerel HTTPS hazır.")
-    print(f"Sertifika: {SERVER_CERT_FILE}")
-    print(f"Gizli sertifika anahtarı: {SERVER_KEY_FILE}")
-    print(f"Güvenilen yerel CA: {CA_CERT_FILE}")
+    print("Local HTTPS is ready.")
+    print(f"Certificate: {SERVER_CERT_FILE}")
+    print(f"Certificate private key: {SERVER_KEY_FILE}")
+    print(f"Trusted local CA: {CA_CERT_FILE}")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,10 @@
 
 Run commands from this directory. The SQLite driver is pure Go (CGO disabled
 is supported); WebSocket support uses Gorilla WebSocket. The responsive web
-dashboard is embedded in the binary with `go:embed`.
+dashboard is embedded in the binary with `go:embed`. Metrics match
+`../contracts/metrics.schema.json` and include per-process disk read/write
+rates, system disk usage, and an optional `cpu_temperature_c` value that is
+`null` when no compatible ACPI thermal sensor is available.
 
 ```powershell
 $env:MONITOR_USERNAME = "admin"
@@ -18,11 +21,28 @@ go test ./...
 go build ./cmd/monitor
 ```
 
-From the repository root, build the C++ agent and run `.\starter.ps1` to launch
-both services. The launcher reloads the token from the Windows user environment,
-starts both executables with the Windows `HIGH` priority class, and closes the
-port-ownership check only after no previously running service or agent owns
-ports 8080/9090. Close any previously running service and agent first.
+Build the native one-click launcher and optional setup executable:
+
+```powershell
+go build -o ..\SentinelLauncher.exe ./cmd/launcher
+Copy-Item ..\SentinelLauncher.exe ..\SentinelSetup.exe
+```
+
+From the repository root, run `.\SentinelLauncher.exe` (or `.\SentinelSetup.exe`
+for the optional Program Files install prompt). It requires neither PowerShell
+nor Python: on first run it asks for credentials, generates a 64-character
+hexadecimal agent token, creates/trusts the local CA and server certificate,
+and stores credentials encrypted with Windows DPAPI under
+`%LOCALAPPDATA%\SentinelEDR\config.dat`. It starts both processes with the
+Windows `HIGH` priority class (agent elevated through UAC), waits for
+`https://localhost:8080/healthz`, and opens the dashboard. Certificates, the
+SQLite database, and `monitor.log` are kept under `%LOCALAPPDATA%\SentinelEDR`.
+Pass `--configure` to replace the saved credentials and token.
+
+For manual development, `.\starter.ps1` is still available. It loads the token
+from the Windows user environment and uses `sertificate` for HTTPS setup. Both
+launchers refuse to start when ports 8080/9090 are already owned; close any
+previously running service and agent first.
 
 `MONITOR_USERNAME` and `MONITOR_PASSWORD` are required; the password must be at
 least 12 characters. The service listens on `0.0.0.0:8080` by default so other
@@ -37,17 +57,16 @@ and creates `../sertificate/certs/localhost.crt` and
 `../sertificate/certs/localhost-key.pem`. The server certificate covers
 `localhost`, the computer name, and current local IP addresses. Other devices
 must separately trust `%LOCALAPPDATA%\KasaLocalCA\root.cer`. Set both
-`MONITOR_TLS_CERT_FILE` and `MONITOR_TLS_KEY_FILE` before using the launcher to
-skip Python setup and use a custom certificate pair. The login cookie is always
-marked `Secure`.
+`MONITOR_TLS_CERT_FILE` and `MONITOR_TLS_KEY_FILE` before using `starter.ps1` to
+skip Python setup and use a custom certificate pair. The native launcher manages
+its own certificates automatically. The login cookie is always marked `Secure`.
 
-On first dashboard visit, choose Turkish or English. The browser remembers the
-choice, and the top-bar language control can change it later. After signing in,
-use **Phone QR** to select a private LAN address and display a locally generated
-QR code for the HTTPS dashboard. The QR endpoints require an authenticated
-session; no third-party QR service receives the LAN address. A phone must be on
-the same network and trust `%LOCALAPPDATA%\KasaLocalCA\root.cer` to avoid a
-certificate warning.
+The dashboard is available in English. After signing in, use **Phone QR** to
+select a private LAN address and display a locally generated QR code for the
+HTTPS dashboard. The QR endpoints require an authenticated session; no
+third-party QR service receives the LAN address. A phone must be on the same
+network and trust `%LOCALAPPDATA%\KasaLocalCA\root.cer` to avoid a certificate
+warning.
 
 The C++ agent sends metrics over HTTP to a separate loopback-only listener at
 `127.0.0.1:8081`; it is not exposed on the LAN and is not affected by dashboard
@@ -74,6 +93,25 @@ port 8080 to the public internet.
   currently listed PID grouped under that app name. The agent rechecks each
   executable identity, refuses its own process and Windows-directory
   processes, and requires the shared agent token before terminating.
+- `POST /api/processes/control` requires a session and forwards a control
+  command to the local agent. Supported actions are `terminate`, `suspend`,
+  `resume`, `quarantine`, `allow_execution`, `deny_execution`, and `whitelist`.
+  The body accepts `action`, `pid`, `app_name`, and `approval_id`; `whitelist`
+  requires the `approval_id` of a pending zero-trust execution approval.
+- `POST /api/security-events` is a loopback-only endpoint for agent security
+  events (`BLOCKED_NETWORK`, `RANSOMWARE_SUSPENDED`,
+  `ZERO_TRUST_SUSPICIOUS_EXECUTION`, and `ZERO_TRUST_DECISION`). It validates
+  and stores events, broadcasts `security_event` over WebSocket, and
+  auto-approves whitelisted execution hashes.
+- `GET /api/security-events` requires a session and returns `{"events":[...]}`.
+  Optional filters: `event_type`, `approval_id`, and `limit` (1-1000, default
+  100).
+- `GET /api/whitelist` requires a session and returns `{"entries":[...]}`.
+  `DELETE /api/whitelist?sha256=<64-hex>` removes an execution whitelist entry.
+- `GET /ws` also delivers typed `security_event`, `process_control`,
+  `whitelist_updated`, `whitelist_removed`, and `command_result` messages in
+  addition to live metrics. Clients may send `{"type":"command","action":...}`
+  control messages and receive a `command_result` response.
 - `GET /api/history` requires a session cookie and returns `summaries` and
   `alerts`. Optional filters: `pid`, `app_name`, RFC3339 `from`/`to`, and
   `limit` (1-1000).
@@ -96,9 +134,17 @@ are logged.
 
 Summaries are written once per minute. Alerts are stored immediately and sent
 to `http://127.0.0.1:9090/alert`. Default rules flag CPU above 85%, upload above
-5 MiB per one-second sample, and configured blocked IPs/ports. Ordinary public
+5 MiB per one-second sample, configured blocked IPs/ports/domains, data
+exfiltration patterns, and threat-intelligence destinations. Ordinary public
 IP connections are logged in live/history data but do not trigger alerts.
 Repeated alerts for one application are suppressed for 60 seconds.
+
+The **Active Defense** dashboard view loads security events and the execution
+whitelist, lists blocked connections, ransomware suspensions, pending
+zero-trust approvals, recent decisions, and whitelist entries, and sends
+allow/deny/whitelist/resume/terminate actions through the Go control API. The
+agent's `security_events`, `whitelist`, and `blacklist_sync` capabilities are
+reported by `GET /api/capabilities`.
 
 ## Configuration
 
@@ -115,6 +161,7 @@ Repeated alerts for one application are suppressed for 60 seconds.
 - `MONITOR_ALERT_COOLDOWN` (default `60s`)
 - `MONITOR_BLOCKED_IPS` (optional comma-separated exact IPv4/IPv6 addresses)
 - `MONITOR_BLOCKED_PORTS` (optional comma-separated ports from 1 to 65535)
+- `MONITOR_BLOCKED_DOMAINS` (optional comma-separated blocked domain names)
 
 The Go service and C++ agent must both be started with the same
 `SENTINEL_AGENT_TOKEN`; restart both after changing it. Dashboard requests are
@@ -123,9 +170,9 @@ that Go has the same token. A token mismatch is reported as HTTP 502 by the Go
 API and HTTP 401 by the agent; HTTP 403 from the agent means it refused a
 protected process.
 
-The launcher reads the token from the Windows user-level environment and
-passes it to both services. The token in an already-open PowerShell process can
-differ from that user-level value. Check whether they match without revealing
+The legacy `starter.ps1` reads the token from the Windows user-level environment
+and passes it to both services. The token in an already-open PowerShell process
+can differ from that user-level value. Check whether they match without revealing
 the secret:
 
 ```powershell
@@ -136,6 +183,7 @@ $userToken = [Environment]::GetEnvironmentVariable("SENTINEL_AGENT_TOKEN", "User
 }
 ```
 
-After changing the token, close old service/agent processes and start them again
-with `.\starter.ps1` from the repository root. Running processes do not receive
-environment-variable changes.
+After changing the token, close old service/agent processes and start them again.
+The native launcher reuses its DPAPI-protected token; run
+`.\SentinelLauncher.exe --configure` to generate a new one, then approve the UAC
+prompt. Running processes do not receive environment-variable changes.

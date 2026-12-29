@@ -46,6 +46,17 @@ std::string EscapeJson(const std::string& value) {
     return result.str();
 }
 
+void WriteStringArray(std::ostringstream& json, const std::vector<std::string>& values) {
+    json << '[';
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        if (index != 0) {
+            json << ',';
+        }
+        json << '"' << EscapeJson(values[index]) << '"';
+    }
+    json << ']';
+}
+
 }  // namespace
 
 HttpMetricsClient::HttpMetricsClient() {
@@ -77,6 +88,41 @@ bool HttpMetricsClient::IsReady() const {
 
 bool HttpMetricsClient::Post(const ProcessMetrics& metrics, DWORD* responseStatus,
                              DWORD* winHttpError, std::string* responseBody) {
+    return PostJson(L"/api/metrics", SerializeMetrics(metrics), responseStatus,
+                    winHttpError, responseBody);
+}
+
+bool HttpMetricsClient::PostSecurityEvent(const BlockedNetworkEvent& event,
+                                          DWORD* responseStatus, DWORD* winHttpError,
+                                          std::string* responseBody) {
+    return PostJson(L"/api/security-events", SerializeBlockedNetworkEvent(event),
+                    responseStatus, winHttpError, responseBody);
+}
+
+bool HttpMetricsClient::PostSecurityEvent(const RansomwareSuspendedEvent& event,
+                                          DWORD* responseStatus, DWORD* winHttpError,
+                                          std::string* responseBody) {
+    return PostJson(L"/api/security-events", SerializeRansomwareSuspendedEvent(event),
+                    responseStatus, winHttpError, responseBody);
+}
+
+bool HttpMetricsClient::PostSecurityEvent(const ZeroTrustExecutionEvent& event,
+                                          DWORD* responseStatus, DWORD* winHttpError,
+                                          std::string* responseBody) {
+    return PostJson(L"/api/security-events", SerializeZeroTrustExecutionEvent(event),
+                    responseStatus, winHttpError, responseBody);
+}
+
+bool HttpMetricsClient::PostSecurityEvent(const ZeroTrustDecisionEvent& event,
+                                          DWORD* responseStatus, DWORD* winHttpError,
+                                          std::string* responseBody) {
+    return PostJson(L"/api/security-events", SerializeZeroTrustDecisionEvent(event),
+                    responseStatus, winHttpError, responseBody);
+}
+
+bool HttpMetricsClient::PostJson(const wchar_t* path, const std::string& body,
+                                 DWORD* responseStatus, DWORD* winHttpError,
+                                 std::string* responseBody) {
     if (responseStatus != nullptr) {
         *responseStatus = 0;
     }
@@ -86,14 +132,13 @@ bool HttpMetricsClient::Post(const ProcessMetrics& metrics, DWORD* responseStatu
     if (responseBody != nullptr) {
         responseBody->clear();
     }
+    std::lock_guard<std::mutex> lock(mutex_);
     if (connection_ == nullptr) {
         if (winHttpError != nullptr) {
             *winHttpError = ERROR_INVALID_HANDLE;
         }
         return false;
     }
-
-    const std::string body = SerializeMetrics(metrics);
     if (body.size() > MAXDWORD) {
         if (winHttpError != nullptr) {
             *winHttpError = ERROR_FILE_TOO_LARGE;
@@ -101,7 +146,7 @@ bool HttpMetricsClient::Post(const ProcessMetrics& metrics, DWORD* responseStatu
         return false;
     }
 
-    HINTERNET request = WinHttpOpenRequest(connection_, L"POST", L"/api/metrics",
+    HINTERNET request = WinHttpOpenRequest(connection_, L"POST", path,
                                            nullptr, WINHTTP_NO_REFERER,
                                            WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
     if (request == nullptr) {
@@ -178,7 +223,14 @@ std::string SerializeMetrics(const ProcessMetrics& metrics) {
          << ",\"ram_mb\":" << metrics.ram_mb
          << ",\"system_cpu_percent\":" << metrics.system_cpu_percent
          << ",\"system_ram_mb\":" << metrics.system_ram_mb
-         << ",\"remote_ips\":[";
+         << ",\"system_disk_percent\":" << metrics.system_disk_percent
+         << ",\"cpu_temperature_c\":";
+    if (metrics.cpu_temperature_c.has_value()) {
+        json << *metrics.cpu_temperature_c;
+    } else {
+        json << "null";
+    }
+    json << ",\"remote_ips\":[";
 
     for (std::size_t index = 0; index < metrics.remote_ips.size(); ++index) {
         if (index != 0) {
@@ -198,7 +250,75 @@ std::string SerializeMetrics(const ProcessMetrics& metrics) {
     }
 
     json << "],\"bytes_sent\":" << metrics.bytes_sent
-         << ",\"bytes_recv\":" << metrics.bytes_recv << '}';
+         << ",\"bytes_recv\":" << metrics.bytes_recv
+         << ",\"disk_read_bytes_per_sec\":" << metrics.disk_read_bytes_per_sec
+         << ",\"disk_write_bytes_per_sec\":" << metrics.disk_write_bytes_per_sec << '}';
+    return json.str();
+}
+
+std::string SerializeBlockedNetworkEvent(const BlockedNetworkEvent& event) {
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << "{\"event_type\":\"" << EscapeJson(event.event_type)
+         << "\",\"timestamp\":\"" << EscapeJson(event.timestamp)
+         << "\",\"pid\":" << event.pid
+         << ",\"process_name\":\"" << EscapeJson(event.process_name)
+         << "\",\"target_domain\":\"" << EscapeJson(event.target_domain)
+         << "\",\"remote_ip\":\"" << EscapeJson(event.remote_ip)
+         << "\",\"remote_port\":" << event.remote_port
+         << ",\"action_taken\":\"" << EscapeJson(event.action_taken) << "\"}";
+    return json.str();
+}
+
+std::string SerializeRansomwareSuspendedEvent(const RansomwareSuspendedEvent& event) {
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << std::setprecision(17)
+         << "{\"event_type\":\"" << EscapeJson(event.event_type)
+         << "\",\"timestamp\":\"" << EscapeJson(event.timestamp)
+         << "\",\"pid\":" << event.pid
+         << ",\"process_name\":\"" << EscapeJson(event.process_name)
+         << "\",\"trigger\":\"" << EscapeJson(event.trigger)
+         << "\",\"target_path\":\"" << EscapeJson(event.target_path)
+         << "\",\"affected_paths\":";
+    WriteStringArray(json, event.affected_paths);
+    json << ",\"entropy_score\":" << event.entropy_score
+         << ",\"action_taken\":\"" << EscapeJson(event.action_taken) << "\"}";
+    return json.str();
+}
+
+std::string SerializeZeroTrustExecutionEvent(const ZeroTrustExecutionEvent& event) {
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << "{\"event_type\":\"" << EscapeJson(event.event_type)
+         << "\",\"timestamp\":\"" << EscapeJson(event.timestamp)
+         << "\",\"approval_id\":\"" << EscapeJson(event.approval_id)
+         << "\",\"pid\":" << event.pid
+         << ",\"process_name\":\"" << EscapeJson(event.process_name)
+         << "\",\"process_path\":\"" << EscapeJson(event.process_path)
+         << "\",\"parent_pid\":" << event.parent_pid
+         << ",\"parent_name\":\"" << EscapeJson(event.parent_name)
+         << "\",\"sha256\":\"" << EscapeJson(event.sha256)
+         << "\",\"signature_status\":\"" << EscapeJson(event.signature_status)
+         << "\",\"is_signed\":" << (event.is_signed ? "true" : "false")
+         << ",\"high_risk_path\":" << (event.high_risk_path ? "true" : "false")
+         << ",\"pe_anomalies\":";
+    WriteStringArray(json, event.pe_anomalies);
+    json << ",\"reason\":\"" << EscapeJson(event.reason)
+         << "\",\"action_taken\":\"" << EscapeJson(event.action_taken) << "\"}";
+    return json.str();
+}
+
+std::string SerializeZeroTrustDecisionEvent(const ZeroTrustDecisionEvent& event) {
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << "{\"event_type\":\"" << EscapeJson(event.event_type)
+         << "\",\"timestamp\":\"" << EscapeJson(event.timestamp)
+         << "\",\"approval_id\":\"" << EscapeJson(event.approval_id)
+         << "\",\"pid\":" << event.pid
+         << ",\"process_name\":\"" << EscapeJson(event.process_name)
+         << "\",\"decision\":\"" << EscapeJson(event.decision)
+         << "\",\"action_taken\":\"" << EscapeJson(event.action_taken) << "\"}";
     return json.str();
 }
 

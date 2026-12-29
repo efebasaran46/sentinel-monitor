@@ -26,6 +26,7 @@ import (
 	"supheli-aktivite-araci/go-service/internal/auth"
 	"supheli-aktivite-araci/go-service/internal/contract"
 	"supheli-aktivite-araci/go-service/internal/store"
+	"supheli-aktivite-araci/go-service/internal/threatintel"
 )
 
 const (
@@ -38,16 +39,21 @@ const (
 var metricFields = []string{
 	"timestamp", "pid", "app_name", "cpu_percent",
 	"ram_mb", "system_cpu_percent", "system_ram_mb",
+	"system_disk_percent", "cpu_temperature_c",
 	"remote_ips", "remote_endpoints", "bytes_sent", "bytes_recv",
+	"disk_read_bytes_per_sec", "disk_write_bytes_per_sec",
 }
 
 type Options struct {
 	AgentAlertURL     string
 	ProcessControlURL string
+	AgentControlURL   string
+	AgentBlacklistURL string
 	AgentToken        string
 	HistoryRetention  time.Duration
 	ConnectPort       string
 	SecureCookie      bool
+	ThreatIntel       *threatintel.Engine
 	Logger            *log.Logger
 }
 
@@ -58,6 +64,8 @@ type Server struct {
 	sessions         *auth.Manager
 	alertURL         string
 	controlURL       string
+	commandURL       string
+	blacklistURL     string
 	agentToken       string
 	historyRetention time.Duration
 	connectPort      string
@@ -66,6 +74,9 @@ type Server struct {
 	alertClient      *http.Client
 	alertQueue       chan analyzer.Alert
 	hub              *hub
+	threatIntel      *threatintel.Engine
+	blacklistDirty   chan struct{}
+	blacklistSyncMu  sync.Mutex
 	latestMu         sync.RWMutex
 	latestByPID      map[uint32]liveMetric
 	loginMu          sync.Mutex
@@ -91,6 +102,14 @@ func New(database *store.Store, processAggregator *aggregator.Aggregator,
 	if options.ConnectPort == "" {
 		options.ConnectPort = "8080"
 	}
+	commandURL := options.AgentControlURL
+	if commandURL == "" && strings.HasSuffix(options.ProcessControlURL, "/terminate") {
+		commandURL = strings.TrimSuffix(options.ProcessControlURL, "/terminate") + "/control"
+	}
+	threatIntel := options.ThreatIntel
+	if threatIntel == nil {
+		threatIntel = threatintel.New(nil, nil, nil)
+	}
 	return &Server{
 		store:            database,
 		aggregator:       processAggregator,
@@ -98,11 +117,15 @@ func New(database *store.Store, processAggregator *aggregator.Aggregator,
 		sessions:         sessions,
 		alertURL:         options.AgentAlertURL,
 		controlURL:       options.ProcessControlURL,
+		commandURL:       commandURL,
+		blacklistURL:     options.AgentBlacklistURL,
 		agentToken:       options.AgentToken,
 		historyRetention: options.HistoryRetention,
 		connectPort:      options.ConnectPort,
 		secureCookie:     options.SecureCookie,
 		logger:           options.Logger,
+		threatIntel:      threatIntel,
+		blacklistDirty:   make(chan struct{}, 1),
 		alertClient: &http.Client{
 			Timeout: 2 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -126,6 +149,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/connect-info", s.connectInfo)
 	mux.HandleFunc("/api/connect-qr", s.connectQRCode)
 	mux.HandleFunc("/api/processes/terminate", s.terminateProcess)
+	mux.HandleFunc("/api/processes/control", s.controlProcess)
+	mux.HandleFunc("/api/security-events", s.securityEvents)
+	mux.HandleFunc("/api/whitelist", s.whitelist)
 	mux.HandleFunc("/ws", s.webSocket)
 	mux.HandleFunc("/healthz", s.health)
 	dashboard, err := embeddedDashboard()
@@ -149,6 +175,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) AgentHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/metrics", s.receiveMetric)
+	mux.HandleFunc("/api/security-events", s.securityEvents)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
@@ -316,6 +343,23 @@ func decodeMetrics(w http.ResponseWriter, r *http.Request) (contract.ProcessMetr
 	if metrics.SystemRAMMB < 0 || math.IsNaN(metrics.SystemRAMMB) || math.IsInf(metrics.SystemRAMMB, 0) {
 		return contract.ProcessMetrics{}, time.Time{}, errors.New("system_ram_mb must be a finite non-negative number")
 	}
+	if metrics.SystemDiskPercent < 0 || metrics.SystemDiskPercent > 100 ||
+		math.IsNaN(metrics.SystemDiskPercent) || math.IsInf(metrics.SystemDiskPercent, 0) {
+		return contract.ProcessMetrics{}, time.Time{}, errors.New("system_disk_percent must be a finite percentage between 0 and 100")
+	}
+	if metrics.CPUTemperatureC != nil &&
+		(*metrics.CPUTemperatureC < -20 || *metrics.CPUTemperatureC > 150 ||
+			math.IsNaN(*metrics.CPUTemperatureC) || math.IsInf(*metrics.CPUTemperatureC, 0)) {
+		return contract.ProcessMetrics{}, time.Time{}, errors.New("cpu_temperature_c must be null or a finite temperature between -20 and 150")
+	}
+	if metrics.DiskReadBytesPerSec < 0 || math.IsNaN(metrics.DiskReadBytesPerSec) ||
+		math.IsInf(metrics.DiskReadBytesPerSec, 0) {
+		return contract.ProcessMetrics{}, time.Time{}, errors.New("disk_read_bytes_per_sec must be a finite non-negative number")
+	}
+	if metrics.DiskWriteBytesPerSec < 0 || math.IsNaN(metrics.DiskWriteBytesPerSec) ||
+		math.IsInf(metrics.DiskWriteBytesPerSec, 0) {
+		return contract.ProcessMetrics{}, time.Time{}, errors.New("disk_write_bytes_per_sec must be a finite non-negative number")
+	}
 	timestamp, err := time.Parse(time.RFC3339Nano, metrics.Timestamp)
 	if err != nil {
 		return contract.ProcessMetrics{}, time.Time{}, errors.New("timestamp must be an RFC3339 date-time")
@@ -339,14 +383,22 @@ func fieldTarget(metrics *contract.ProcessMetrics, field string) any {
 		return &metrics.SystemCPUPercent
 	case "system_ram_mb":
 		return &metrics.SystemRAMMB
+	case "system_disk_percent":
+		return &metrics.SystemDiskPercent
+	case "cpu_temperature_c":
+		return &metrics.CPUTemperatureC
 	case "remote_ips":
 		return &metrics.RemoteIPs
 	case "remote_endpoints":
 		return &metrics.RemoteEndpoints
 	case "bytes_sent":
 		return &metrics.BytesSent
-	default:
+	case "bytes_recv":
 		return &metrics.BytesRecv
+	case "disk_read_bytes_per_sec":
+		return &metrics.DiskReadBytesPerSec
+	default:
+		return &metrics.DiskWriteBytesPerSec
 	}
 }
 
@@ -383,6 +435,10 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{
 		"process_termination": s.controlURL != "" && s.agentToken != "",
+		"process_control":     s.commandURL != "" && s.agentToken != "",
+		"security_events":     true,
+		"whitelist":           s.commandURL != "" && s.agentToken != "",
+		"blacklist_sync":      s.blacklistURL != "" && s.agentToken != "",
 	})
 }
 
@@ -544,6 +600,9 @@ func (s *Server) webSocket(w http.ResponseWriter, r *http.Request) {
 	client.validate = func() bool {
 		return s.sessions.Valid(token, time.Now())
 	}
+	client.onMessage = func(payload []byte) {
+		s.handleWebSocketCommand(client, payload)
+	}
 	go s.hub.writePump(client)
 
 	for _, metric := range s.latestSnapshot() {
@@ -658,7 +717,7 @@ func (s *Server) pruneLoginAttemptsLocked(now time.Time) {
 
 func (s *Server) RunBackground(ctx context.Context) {
 	var workers sync.WaitGroup
-	workers.Add(3)
+	workers.Add(4)
 	go func() {
 		defer workers.Done()
 		s.summaryWriter(ctx)
@@ -670,6 +729,10 @@ func (s *Server) RunBackground(ctx context.Context) {
 	go func() {
 		defer workers.Done()
 		s.alertDispatcher(ctx)
+	}()
+	go func() {
+		defer workers.Done()
+		s.blacklistSyncer(ctx)
 	}()
 	<-ctx.Done()
 	s.hub.close()

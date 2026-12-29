@@ -55,7 +55,7 @@ bool NetworkTrace::Start() {
 
     ULONG status = StartTraceW(&sessionHandle_, sessionName_.c_str(), properties);
     if (status != ERROR_SUCCESS) {
-        std::wcerr << L"ETW oturumu baslatilamadi (Windows hata kodu " << status << L").\n";
+        std::wcerr << L"Could not start ETW session (Windows error code " << status << L").\n";
         sessionHandle_ = 0;
         return false;
     }
@@ -68,7 +68,7 @@ bool NetworkTrace::Start() {
     logfile.Context = this;
     consumerHandle_ = OpenTraceW(&logfile);
     if (consumerHandle_ == INVALID_PROCESSTRACE_HANDLE) {
-        std::wcerr << L"ETW akisi acilamadi (Windows hata kodu " << GetLastError() << L").\n";
+        std::wcerr << L"Could not open ETW stream (Windows error code " << GetLastError() << L").\n";
         Stop();
         return false;
     }
@@ -76,7 +76,7 @@ bool NetworkTrace::Start() {
     consumerThread_ = std::thread([this] {
         const ULONG processStatus = ProcessTrace(&consumerHandle_, 1, nullptr, nullptr);
         if (processStatus != ERROR_SUCCESS && processStatus != ERROR_CANCELLED) {
-            std::cerr << "ETW olay akisi sonlandi (Windows hata kodu " << processStatus << ").\n";
+            std::cerr << "ETW event stream stopped (Windows error code " << processStatus << ").\n";
         }
     });
     return true;

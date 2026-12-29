@@ -110,6 +110,24 @@ func TestLoadConfigRejectsInvalidBlockedDestinations(t *testing.T) {
 	}
 }
 
+func TestLoadConfigParsesBlockedDomains(t *testing.T) {
+	t.Setenv("MONITOR_USERNAME", "admin")
+	t.Setenv("MONITOR_PASSWORD", "long-enough-test-password")
+	t.Setenv("MONITOR_BLOCKED_DOMAINS", "Malicious.INVALID., phishing.invalid")
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.blockedDomains) != 2 || cfg.blockedDomains[0] != "malicious.invalid" ||
+		cfg.blockedDomains[1] != "phishing.invalid" {
+		t.Fatalf("unexpected blocked domains: %v", cfg.blockedDomains)
+	}
+	t.Setenv("MONITOR_BLOCKED_DOMAINS", "not a domain")
+	if _, err := loadConfig(); err == nil {
+		t.Fatal("expected invalid blocked domain to be rejected")
+	}
+}
+
 func TestLoadConfigValidatesAgentToken(t *testing.T) {
 	t.Setenv("MONITOR_USERNAME", "admin")
 	t.Setenv("MONITOR_PASSWORD", "long-enough-test-password")

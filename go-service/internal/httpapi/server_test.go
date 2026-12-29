@@ -57,10 +57,19 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="loginForm"`) {
 		t.Fatalf("dashboard response status=%d body=%s", response.Code, response.Body.String())
 	}
-	for _, marker := range []string{`id="languageView"`, `id="languageButton"`, `id="qrButton"`, `id="connectDialog"`} {
+	for _, marker := range []string{
+		`id="qrButton"`, `id="connectDialog"`, `id="defensePanel"`,
+		`id="pendingApprovalList"`, `id="whitelistList"`, `id="blockedNetworkList"`,
+		`id="ransomwareList"`, `id="zeroTrustDecisionList"`,
+		`id="totalDisk"`, `id="cpuTemperature"`,
+	} {
 		if !strings.Contains(response.Body.String(), marker) {
 			t.Fatalf("embedded dashboard is missing %q", marker)
 		}
+	}
+	if strings.Contains(response.Body.String(), `id="languageView"`) ||
+		strings.Contains(response.Body.String(), `id="languageButton"`) {
+		t.Fatal("embedded dashboard still contains the language selector")
 	}
 	csp := response.Header().Get("Content-Security-Policy")
 	if csp == "" || !strings.Contains(csp, "ws:") || !strings.Contains(csp, "wss:") {
@@ -77,8 +86,14 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "openWebSocket") ||
 		!strings.Contains(response.Body.String(), `window.location.protocol === "https:" ? "wss:" : "ws:"`) ||
 		!strings.Contains(response.Body.String(), "new WebSocket(`${websocketProtocol}//${window.location.host}/ws`)") ||
-		!strings.Contains(response.Body.String(), "function openConnectDialog()") {
+		!strings.Contains(response.Body.String(), "function openConnectDialog()") ||
+		!strings.Contains(response.Body.String(), "function loadDefense()") ||
+		!strings.Contains(response.Body.String(), "function performDefenseAction(") {
 		t.Fatalf("embedded JavaScript response status=%d", response.Code)
+	}
+	if strings.Contains(response.Body.String(), "languageStorageKey") ||
+		strings.Contains(response.Body.String(), "chooseLanguage") {
+		t.Fatal("embedded JavaScript still contains language-selector code")
 	}
 }
 
@@ -110,7 +125,7 @@ func TestMetricsEndpointValidatesContractAndLoopback(t *testing.T) {
 	api, _ := newTestServer(t, "")
 	handler := api.Handler()
 
-	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":42,"app_name":"app.exe","cpu_percent":12.5,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"remote_ips":[],"remote_endpoints":[],"bytes_sent":100,"bytes_recv":200}`
+	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":42,"app_name":"app.exe","cpu_percent":12.5,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"cpu_temperature_c":56.5,"remote_ips":[],"remote_endpoints":[],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":1024,"disk_write_bytes_per_sec":512}`
 	request := httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(body))
 	request.RemoteAddr = "192.0.2.10:4321"
 	response := httptest.NewRecorder()
@@ -134,7 +149,7 @@ func TestMetricsEndpointValidatesContractAndLoopback(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("valid metrics request status = %d, want %d; body=%s", response.Code, http.StatusAccepted, response.Body)
 	}
-	invalidEndpoint := `{"timestamp":"2026-12-07T10:43:00Z","pid":42,"app_name":"app.exe","cpu_percent":12.5,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"remote_ips":[],"remote_endpoints":[{"ip":"not-an-ip","port":443}],"bytes_sent":100,"bytes_recv":200}`
+	invalidEndpoint := `{"timestamp":"2026-12-07T10:43:00Z","pid":42,"app_name":"app.exe","cpu_percent":12.5,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[{"ip":"not-an-ip","port":443}],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":1024,"disk_write_bytes_per_sec":512}`
 	request = httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(invalidEndpoint))
 	request.RemoteAddr = "127.0.0.1:4321"
 	response = httptest.NewRecorder()
@@ -150,8 +165,36 @@ func TestMetricsEndpointValidatesContractAndLoopback(t *testing.T) {
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("out-of-range system CPU status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
+	invalidMetrics := []struct {
+		name string
+		body string
+	}{
+		{name: "system disk", body: strings.Replace(body, `"system_disk_percent":45.5`, `"system_disk_percent":100.1`, 1)},
+		{name: "high temperature", body: strings.Replace(body, `"cpu_temperature_c":56.5`, `"cpu_temperature_c":150.1`, 1)},
+		{name: "low temperature", body: strings.Replace(body, `"cpu_temperature_c":56.5`, `"cpu_temperature_c":-20.1`, 1)},
+		{name: "negative disk read", body: strings.Replace(body, `"disk_read_bytes_per_sec":1024`, `"disk_read_bytes_per_sec":-1`, 1)},
+		{name: "negative disk write", body: strings.Replace(body, `"disk_write_bytes_per_sec":512`, `"disk_write_bytes_per_sec":-1`, 1)},
+		{name: "missing disk read", body: strings.Replace(body, `"disk_read_bytes_per_sec":1024,`, ``, 1)},
+	}
+	for _, test := range invalidMetrics {
+		request = httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(test.body))
+		request.RemoteAddr = "127.0.0.1:4321"
+		response = httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("invalid %s status = %d, want %d; body=%s", test.name, response.Code, http.StatusBadRequest, response.Body)
+		}
+	}
 	if got := len(api.latestSnapshot()); got != 1 {
 		t.Fatalf("latest snapshot contains %d metrics, want 1", got)
+	}
+	nullableTemperature := strings.Replace(body, `"cpu_temperature_c":56.5`, `"cpu_temperature_c":null`, 1)
+	request = httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(nullableTemperature))
+	request.RemoteAddr = "127.0.0.1:4321"
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("null temperature status = %d, want %d; body=%s", response.Code, http.StatusAccepted, response.Body)
 	}
 }
 
@@ -463,7 +506,7 @@ func TestAuthenticatedWebSocketStreamsMetrics(t *testing.T) {
 		}
 	}
 
-	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":88,"app_name":"live.exe","cpu_percent":2,"ram_mb":4,"system_cpu_percent":22.5,"system_ram_mb":16384,"remote_ips":[],"remote_endpoints":[],"bytes_sent":3,"bytes_recv":5}`
+	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":88,"app_name":"live.exe","cpu_percent":2,"ram_mb":4,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[],"bytes_sent":3,"bytes_recv":5,"disk_read_bytes_per_sec":0,"disk_write_bytes_per_sec":0}`
 	metricRequest, err := http.NewRequest(http.MethodPost, httpServer.URL+"/api/metrics", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -517,7 +560,7 @@ func TestMetricAnomalyIsStoredAndDispatchedToCppAgent(t *testing.T) {
 		<-backgroundDone
 	}()
 
-	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":7,"app_name":"worker.exe","cpu_percent":90,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"remote_ips":[],"remote_endpoints":[],"bytes_sent":100,"bytes_recv":200}`
+	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":7,"app_name":"worker.exe","cpu_percent":90,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":0,"disk_write_bytes_per_sec":0}`
 	request := httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(body))
 	request.RemoteAddr = "127.0.0.1:4321"
 	response := httptest.NewRecorder()

@@ -4,13 +4,15 @@
 /go-service/coverage.out
 *.test
 
-# Local runtime database and WAL sidecars
-*.db
-*.db-shm
-*.db-wal
+# Local runtime databases and SQLite sidecars (monitor.db, *.db-shm, *.db-wal, etc.)
+*.db*
+*.sqlite
+*.sqlite3
 
-# CMake/Ninja build outputs
-/cpp-agent/build/
+# CMake/Ninja and temporary build outputs
+/cpp-agent/build*/
+/build/
+/out/
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
@@ -20,9 +22,13 @@ build.ninja
 *.obj
 *.o
 *.a
+*.lib
 *.dll
 *.exe
 *.exe~
+*.pdb
+*.ilk
+*.exp
 
 # Local credentials, certificates, and keys
 .env

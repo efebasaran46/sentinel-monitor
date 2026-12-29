@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/supheli-aktivite/metrics.schema.json",
   "title": "ProcessMetrics",
-  "description": "C++ ajani ile Go servisi arasindaki anlik surec metrikleri.",
+  "description": "Process metrics and active-defense telemetry exchanged between the C++ agent and the Go service.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -13,10 +13,14 @@
     "ram_mb",
     "system_cpu_percent",
     "system_ram_mb",
+    "system_disk_percent",
+    "cpu_temperature_c",
     "remote_ips",
     "remote_endpoints",
     "bytes_sent",
-    "bytes_recv"
+    "bytes_recv",
+    "disk_read_bytes_per_sec",
+    "disk_write_bytes_per_sec"
   ],
   "properties": {
     "timestamp": {
@@ -48,6 +52,18 @@
     "system_ram_mb": {
       "type": "number",
       "minimum": 0
+    },
+    "system_disk_percent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Used capacity percentage of the Windows system drive."
+    },
+    "cpu_temperature_c": {
+      "type": ["number", "null"],
+      "minimum": -20,
+      "maximum": 150,
+      "description": "CPU package or thermal-zone temperature in Celsius, or null when no sensor reading is available."
     },
     "remote_ips": {
       "type": "array",
@@ -81,6 +97,330 @@
     "bytes_recv": {
       "type": "integer",
       "minimum": 0
+    },
+    "disk_read_bytes_per_sec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Process disk read rate in bytes per second."
+    },
+    "disk_write_bytes_per_sec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Process disk write rate in bytes per second."
+    }
+  },
+  "$defs": {
+    "SecurityEvent": {
+      "description": "Union of structured security events posted by the agent to the Go service on POST /api/security-events.",
+      "oneOf": [
+        { "$ref": "#/$defs/BlockedNetworkEvent" },
+        { "$ref": "#/$defs/RansomwareSuspendedEvent" },
+        { "$ref": "#/$defs/ZeroTrustExecutionEvent" },
+        { "$ref": "#/$defs/ZeroTrustDecisionEvent" }
+      ]
+    },
+    "BlockedNetworkEvent": {
+      "description": "Emitted when the agent drops a blocked DNS query or network connection at the packet layer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_type",
+        "timestamp",
+        "pid",
+        "process_name",
+        "target_domain",
+        "remote_ip",
+        "remote_port",
+        "action_taken"
+      ],
+      "properties": {
+        "event_type": {
+          "const": "BLOCKED_NETWORK"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "process_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_domain": {
+          "type": "string",
+          "description": "Queried domain for DNS blocks; empty for direct IP connections."
+        },
+        "remote_ip": {
+          "type": "string",
+          "format": "ip-address"
+        },
+        "remote_port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "action_taken": {
+          "const": "DROPPED"
+        }
+      }
+    },
+    "RansomwareSuspendedEvent": {
+      "description": "Emitted when the honeypot or entropy detector suspends a process for suspected ransomware behavior.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_type",
+        "timestamp",
+        "pid",
+        "process_name",
+        "trigger",
+        "target_path",
+        "affected_paths",
+        "entropy_score",
+        "action_taken"
+      ],
+      "properties": {
+        "event_type": {
+          "const": "RANSOMWARE_SUSPENDED"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "process_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "type": "string",
+          "enum": ["CANARY_MODIFIED", "ENTROPY_SPIKE", "MASS_MODIFICATION"]
+        },
+        "target_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "affected_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "entropy_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "action_taken": {
+          "const": "SUSPENDED"
+        }
+      }
+    },
+    "ZeroTrustExecutionEvent": {
+      "description": "Emitted when a new process violates Zero-Trust execution rules and is suspended pending user approval.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_type",
+        "timestamp",
+        "approval_id",
+        "pid",
+        "process_name",
+        "process_path",
+        "parent_pid",
+        "parent_name",
+        "sha256",
+        "signature_status",
+        "is_signed",
+        "high_risk_path",
+        "pe_anomalies",
+        "reason",
+        "action_taken"
+      ],
+      "properties": {
+        "event_type": {
+          "const": "ZERO_TRUST_SUSPICIOUS_EXECUTION"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "approval_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "process_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "process_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent_pid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "parent_name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "signature_status": {
+          "type": "string",
+          "enum": ["VALID", "UNSIGNED", "INVALID", "UNTRUSTED", "VERIFICATION_ERROR"]
+        },
+        "is_signed": {
+          "type": "boolean"
+        },
+        "high_risk_path": {
+          "type": "boolean"
+        },
+        "pe_anomalies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_taken": {
+          "const": "SUSPENDED_PENDING_APPROVAL"
+        }
+      }
+    },
+    "ZeroTrustDecisionEvent": {
+      "description": "Emitted when a suspended Zero-Trust process is approved or denied.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_type",
+        "timestamp",
+        "approval_id",
+        "pid",
+        "process_name",
+        "decision",
+        "action_taken"
+      ],
+      "properties": {
+        "event_type": {
+          "const": "ZERO_TRUST_DECISION"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "approval_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "process_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decision": {
+          "type": "string",
+          "enum": ["ALLOWED", "DENIED"]
+        },
+        "action_taken": {
+          "type": "string",
+          "enum": ["RESUMED", "TERMINATED"]
+        }
+      }
+    },
+    "ProcessControlCommand": {
+      "description": "Token-protected command sent by the Go service to the agent for process control and Zero-Trust approval.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "pid", "app_name"],
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["terminate", "suspend", "resume", "quarantine", "allow_execution", "deny_execution"]
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 4294967295
+        },
+        "app_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approval_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "BlacklistSync": {
+      "description": "Threat-intelligence blacklist pushed by the Go service to the agent's in-memory packet filter.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "updated_at", "domains", "ips", "blocked_ports", "whitelisted_hashes"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "ips": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "ip-address"
+          }
+        },
+        "blocked_ports": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        },
+        "whitelisted_hashes": {
+          "description": "Lowercase SHA-256 hashes of user-approved unsigned executables that the agent must not suspend again.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
     }
   }
 }

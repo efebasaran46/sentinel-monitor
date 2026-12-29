@@ -15,15 +15,16 @@ import (
 )
 
 type config struct {
-	address       string
-	tlsCertFile   string
-	tlsKeyFile    string
-	databasePath  string
-	username      string
-	password      string
-	agentToken    string
-	retentionDays int
-	alertConfig   analyzer.Config
+	address        string
+	tlsCertFile    string
+	tlsKeyFile     string
+	databasePath   string
+	username       string
+	password       string
+	agentToken     string
+	retentionDays  int
+	blockedDomains []string
+	alertConfig    analyzer.Config
 }
 
 func loadConfig() (config, error) {
@@ -89,6 +90,10 @@ func loadConfig() (config, error) {
 	if err != nil {
 		return config{}, err
 	}
+	cfg.blockedDomains, err = parseBlockedDomains(os.Getenv("MONITOR_BLOCKED_DOMAINS"))
+	if err != nil {
+		return config{}, err
+	}
 	return cfg, nil
 }
 
@@ -120,6 +125,21 @@ func parseBlockedPorts(value string) ([]uint16, error) {
 		ports = append(ports, uint16(port))
 	}
 	return ports, nil
+}
+
+func parseBlockedDomains(value string) ([]string, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, nil
+	}
+	var domains []string
+	for _, raw := range strings.Split(value, ",") {
+		domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
+		if domain == "" || len(domain) > 253 || strings.ContainsAny(domain, " \t\r\n/\\:") {
+			return nil, errors.New("MONITOR_BLOCKED_DOMAINS must be a comma-separated list of domain names")
+		}
+		domains = append(domains, domain)
+	}
+	return domains, nil
 }
 
 func envOrDefault(name, fallback string) string {

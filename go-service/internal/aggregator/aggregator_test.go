@@ -16,13 +16,17 @@ func TestMinuteAggregationAndDrain(t *testing.T) {
 	a := New()
 	firstTime := time.Date(2026, 12, 7, 10, 4, 10, 0, time.UTC)
 	metrics := contract.ProcessMetrics{
-		PID:        9,
-		AppName:    "app.exe",
-		CPUPercent: 20,
-		RAMMB:      30,
-		BytesSent:  100,
-		BytesRecv:  200,
-		RemoteIPs:  []string{"1.1.1.1"},
+		PID:                  9,
+		AppName:              "app.exe",
+		CPUPercent:           20,
+		RAMMB:                30,
+		BytesSent:            100,
+		BytesRecv:            200,
+		DiskReadBytesPerSec:  1000,
+		DiskWriteBytesPerSec: 2000,
+		SystemDiskPercent:    40,
+		CPUTemperatureC:      float64Ptr(50),
+		RemoteIPs:            []string{"1.1.1.1"},
 	}
 	if err := a.Add(metrics, firstTime); err != nil {
 		t.Fatal(err)
@@ -31,6 +35,10 @@ func TestMinuteAggregationAndDrain(t *testing.T) {
 	metrics.RAMMB = 50
 	metrics.BytesSent = 300
 	metrics.BytesRecv = 400
+	metrics.DiskReadBytesPerSec = 3000
+	metrics.DiskWriteBytesPerSec = 4000
+	metrics.SystemDiskPercent = 60
+	metrics.CPUTemperatureC = float64Ptr(60)
 	metrics.RemoteIPs = []string{"1.1.1.1", "8.8.8.8"}
 	if err := a.Add(metrics, firstTime.Add(20*time.Second)); err != nil {
 		t.Fatal(err)
@@ -49,6 +57,10 @@ func TestMinuteAggregationAndDrain(t *testing.T) {
 	}
 	if row.AvgCPUPercent != 30 || row.AvgRAMMB != 40 || row.SampleCount != 2 {
 		t.Fatalf("unexpected averages: %+v", row)
+	}
+	if row.AvgDiskReadBytesPerSec != 2000 || row.AvgDiskWriteBytesPerSec != 3000 ||
+		row.AvgSystemDiskPercent != 50 || row.AvgCPUTemperatureC == nil || *row.AvgCPUTemperatureC != 55 {
+		t.Fatalf("unexpected disk or temperature averages: %+v", row)
 	}
 	if len(row.RemoteIPs) != 2 || row.RemoteIPs[0] != "1.1.1.1" || row.RemoteIPs[1] != "8.8.8.8" {
 		t.Fatalf("unexpected IP set: %v", row.RemoteIPs)
@@ -130,4 +142,8 @@ func TestConcurrentAddAndDrain(t *testing.T) {
 	if got := sampleTotal.Load(); got != 8000 {
 		t.Fatalf("drained %d samples, want 8000", got)
 	}
+}
+
+func float64Ptr(value float64) *float64 {
+	return &value
 }

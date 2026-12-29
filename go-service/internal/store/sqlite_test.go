@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"path/filepath"
 	"testing"
@@ -19,17 +20,22 @@ func TestPersistAndFilterHistory(t *testing.T) {
 	defer database.Close()
 
 	windowStart := time.Date(2026, 12, 7, 10, 4, 0, 0, time.UTC)
+	temperature := 55.5
 	summaries := []aggregator.Summary{{
-		WindowStart:   windowStart,
-		WindowEnd:     windowStart.Add(time.Minute),
-		PID:           42,
-		AppName:       "app.exe",
-		BytesSent:     json.Number("18446744073709551616"),
-		BytesRecv:     json.Number("200"),
-		AvgCPUPercent: 12.5,
-		AvgRAMMB:      64,
-		RemoteIPs:     []string{"8.8.8.8"},
-		SampleCount:   60,
+		WindowStart:             windowStart,
+		WindowEnd:               windowStart.Add(time.Minute),
+		PID:                     42,
+		AppName:                 "app.exe",
+		BytesSent:               json.Number("18446744073709551616"),
+		BytesRecv:               json.Number("200"),
+		AvgCPUPercent:           12.5,
+		AvgRAMMB:                64,
+		AvgDiskReadBytesPerSec:  2048,
+		AvgDiskWriteBytesPerSec: 1024,
+		AvgSystemDiskPercent:    47.5,
+		AvgCPUTemperatureC:      &temperature,
+		RemoteIPs:               []string{"8.8.8.8"},
+		SampleCount:             60,
 	}}
 	if err := database.SaveSummaries(context.Background(), summaries); err != nil {
 		t.Fatal(err)
@@ -70,6 +76,12 @@ func TestPersistAndFilterHistory(t *testing.T) {
 	}
 	if history.Summaries[0].RemoteIPs[0] != "8.8.8.8" {
 		t.Fatalf("unexpected stored IPs: %v", history.Summaries[0].RemoteIPs)
+	}
+	stored := history.Summaries[0]
+	if stored.AvgDiskReadBytesPerSec != 2048 || stored.AvgDiskWriteBytesPerSec != 1024 ||
+		stored.AvgSystemDiskPercent != 47.5 || stored.AvgCPUTemperatureC == nil ||
+		*stored.AvgCPUTemperatureC != 55.5 {
+		t.Fatalf("disk or temperature values were not persisted: %+v", stored)
 	}
 }
 
@@ -178,5 +190,90 @@ func TestCompactDatabase(t *testing.T) {
 	defer database.Close()
 	if err := database.Compact(context.Background()); err != nil {
 		t.Fatalf("compact SQLite database: %v", err)
+	}
+}
+
+func TestOpenMigratesLegacySummaryColumns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "monitor.db")
+	legacy, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = legacy.Exec(`CREATE TABLE summaries (
+		window_start INTEGER NOT NULL,
+		pid INTEGER NOT NULL,
+		app_name TEXT NOT NULL,
+		bytes_sent TEXT NOT NULL,
+		bytes_recv TEXT NOT NULL,
+		avg_cpu_percent REAL NOT NULL,
+		avg_ram_mb REAL NOT NULL,
+		remote_ips_json TEXT NOT NULL,
+		sample_count INTEGER NOT NULL,
+		PRIMARY KEY (window_start, pid, app_name)
+	)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyWindow := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC).Unix()
+	if _, err := legacy.Exec(`INSERT INTO summaries
+		(window_start, pid, app_name, bytes_sent, bytes_recv, avg_cpu_percent, avg_ram_mb, remote_ips_json, sample_count)
+		VALUES (?, 7, 'legacy.exe', '10', '20', 5, 30, '[]', 1)`, legacyWindow); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	database, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	history, err := database.History(context.Background(), HistoryFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history.Summaries) != 1 {
+		t.Fatalf("migrated history has %d summaries, want 1", len(history.Summaries))
+	}
+	legacyRecord := history.Summaries[0]
+	if legacyRecord.AppName != "legacy.exe" || legacyRecord.AvgDiskReadBytesPerSec != 0 ||
+		legacyRecord.AvgDiskWriteBytesPerSec != 0 || legacyRecord.AvgSystemDiskPercent != 0 ||
+		legacyRecord.AvgCPUTemperatureC != nil {
+		t.Fatalf("unexpected migrated legacy record: %+v", legacyRecord)
+	}
+
+	window := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	temperature := 41.25
+	if err := database.SaveSummaries(context.Background(), []aggregator.Summary{{
+		WindowStart:             window,
+		WindowEnd:               window.Add(time.Minute),
+		PID:                     8,
+		AppName:                 "current.exe",
+		BytesSent:               json.Number("1"),
+		BytesRecv:               json.Number("2"),
+		AvgCPUPercent:           3,
+		AvgRAMMB:                4,
+		AvgDiskReadBytesPerSec:  1500,
+		AvgDiskWriteBytesPerSec: 2500,
+		AvgSystemDiskPercent:    66.5,
+		AvgCPUTemperatureC:      &temperature,
+		RemoteIPs:               []string{},
+		SampleCount:             1,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	history, err = database.History(context.Background(), HistoryFilter{AppName: "current.exe", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history.Summaries) != 1 {
+		t.Fatalf("current history has %d summaries, want 1", len(history.Summaries))
+	}
+	current := history.Summaries[0]
+	if current.AvgDiskReadBytesPerSec != 1500 || current.AvgDiskWriteBytesPerSec != 2500 ||
+		current.AvgSystemDiskPercent != 66.5 || current.AvgCPUTemperatureC == nil ||
+		*current.AvgCPUTemperatureC != 41.25 {
+		t.Fatalf("unexpected current record: %+v", current)
 	}
 }
