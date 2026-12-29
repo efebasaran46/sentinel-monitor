@@ -7,16 +7,18 @@ Sentinel Monitor, yerel öncelikli (local-first) bir Windows uç nokta güvenlik
 ## Kontrol Paneli Önizlemesi
 
 ### Canlı Sistem ve Ağ Telemetrisi
-![Canlı Kontrol Paneli](docs/en/dashboard-en.png)
+![Canlı Kontrol Paneli](docs/tr/dashboard-tr.png)
 
 ### Güvenlik Uyarıları
-![Güvenlik Uyarıları](docs/en/alerts-en.png)
+![Güvenlik Uyarıları](docs/tr/alerts-tr.png)
 
 ### Geçmiş Telemetri
-![Geçmiş Kullanım](docs/en/history-en.png)
+![Geçmiş Kullanım](docs/tr/history-tr.png)
+### Savunma Menüsü
+![Savunma Menüsü](docs/tr/defence-tr.png)
 
 ### Yerel Ağ Erişimi (LAN)
-![Yerel Ağ](docs/en/phone-en.png)
+![Yerel Ağ](docs/tr/phone-tr.png)
 
 ## Mimari
 

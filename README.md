@@ -14,6 +14,8 @@ Sentinel Monitor is a local-first Windows endpoint security and telemetry platfo
 
 ### Historical Telemetry
 ![Historical Usage](docs/en/history-en.png)
+### Defence Menu
+![Defence Menu](docs/en/defence-en.png)
 
 ### LAN Access
 ![LAN](docs/en/phone-en.png)
