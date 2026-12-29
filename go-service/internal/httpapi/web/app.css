@@ -237,6 +237,7 @@ button { color: inherit; }
 .metric-value span { color: #8b9daf; font-size: 11px; }
 .metric-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 14px; padding-top: 11px; border-top: 1px solid rgba(151, 177, 203, .09); color: var(--muted); font-size: 10px; }
 .metric-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metric-temp { color: #ff9bab; font-weight: 650; font-variant-numeric: tabular-nums; }
 .metric-live { color: var(--green); font-size: 9px; font-weight: 700; letter-spacing: .1em; }
 
 .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
@@ -287,7 +288,12 @@ button { color: inherit; }
 .ip-popover-item a { color: #9db7ff; font-size: 10px; text-align: right; text-decoration: none; }
 .ip-popover-item a:hover { color: #d6e2ff; text-decoration: underline; }
 .terminate-button { min-height: 32px; padding: 0 11px; border: 1px solid rgba(255, 130, 150, .22); border-radius: 8px; background: rgba(255, 130, 150, .08); color: #ffb0bd; cursor: pointer; font-size: 12px; font-weight: 600; }
-.process-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.suspend-button { min-height: 32px; padding: 0 10px; border: 1px solid rgba(255, 198, 109, .26); border-radius: 8px; background: rgba(255, 198, 109, .08); color: #ffd28a; cursor: pointer; font-size: 12px; font-weight: 600; }
+.suspend-button:hover { background: rgba(255, 198, 109, .16); }
+.suspend-button.is-suspended { border-color: rgba(94, 234, 212, .32); background: rgba(94, 234, 212, .11); color: #84f0e1; }
+.suspend-button.is-suspended:hover { background: rgba(94, 234, 212, .2); }
+.suspend-button:disabled { cursor: wait; opacity: .6; }
+.process-actions { display: flex; flex-wrap: nowrap; gap: 6px; }
 .terminate-button:hover { background: rgba(255, 130, 150, .16); }
 .terminate-button:disabled { cursor: wait; opacity: .6; }
 .empty-state { display: flex; min-height: 160px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); text-align: center; font-size: 12px; }

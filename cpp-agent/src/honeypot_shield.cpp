@@ -65,6 +65,12 @@ bool FileExists(const std::wstring& path) {
            (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
 }
 
+bool IsIgnoredMassModificationPath(const std::wstring& loweredFullPath) {
+    return loweredFullPath.find(L"\\.git\\") != std::wstring::npos ||
+           loweredFullPath.find(L"\\build\\") != std::wstring::npos ||
+           loweredFullPath.find(L"\\node_modules\\") != std::wstring::npos;
+}
+
 }  // namespace
 
 HoneypotShield::~HoneypotShield() {
@@ -265,25 +271,34 @@ void HoneypotShield::WatchLoop(WatchDirectory* watch) {
 void HoneypotShield::HandleNotification(const std::wstring& directory,
                                         const std::wstring& relativePath) {
     const std::wstring fullPath = directory + L"\\" + relativePath;
+    const std::wstring loweredFullPath = LowerPath(fullPath);
     const std::wstring loweredBase = LowerPath(BaseName(fullPath));
 
     bool isCanary = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        isCanary = canaries_.find(LowerPath(fullPath)) != canaries_.end() ||
+        isCanary = canaries_.find(loweredFullPath) != canaries_.end() ||
                    loweredBase.rfind(kCanaryPrefix, 0) == 0;
+    }
+
+    if (isCanary) {
+        double entropy = 0.0;
+        if (FileExists(fullPath)) {
+            entropy = ComputeFileEntropy(fullPath);
+        }
+        const std::string trigger =
+            entropy >= kHighEntropyThreshold ? "ENTROPY_SPIKE" : "CANARY_MODIFIED";
+        Trigger(trigger, fullPath, {ToUtf8(fullPath)}, entropy);
+        return;
+    }
+
+    if (IsIgnoredMassModificationPath(loweredFullPath)) {
+        return;
     }
 
     double entropy = 0.0;
     if (FileExists(fullPath)) {
         entropy = ComputeFileEntropy(fullPath);
-    }
-
-    if (isCanary) {
-        const std::string trigger =
-            entropy >= kHighEntropyThreshold ? "ENTROPY_SPIKE" : "CANARY_MODIFIED";
-        Trigger(trigger, fullPath, {ToUtf8(fullPath)}, entropy);
-        return;
     }
 
     const auto now = std::chrono::steady_clock::now();

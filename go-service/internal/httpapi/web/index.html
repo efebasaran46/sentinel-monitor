@@ -98,12 +98,7 @@
             <article class="metric-card">
               <div class="metric-top"><span class="metric-icon icon-cpu">⌁</span><span class="metric-label" data-i18n="totalCpu">TOTAL CPU</span><span class="metric-unit">%</span></div>
               <div class="metric-value"><strong id="totalCpu">0.0</strong><span>%</span></div>
-              <div class="metric-foot"><span class="metric-note" data-i18n="applicationTotal">Application total</span><span id="processCount">0 applications</span></div>
-            </article>
-            <article class="metric-card">
-              <div class="metric-top"><span class="metric-icon icon-temp">°</span><span class="metric-label" data-i18n="cpuTemperature">CPU TEMPERATURE</span><span class="metric-unit">°C</span></div>
-              <div class="metric-value"><strong id="cpuTemperature">N/A</strong><span>°C</span></div>
-              <div class="metric-foot"><span class="metric-note" id="temperatureNote">WMI thermal sensor</span><span class="metric-live" id="temperatureStatus">LIVE</span></div>
+              <div class="metric-foot"><span class="metric-note metric-temp" id="cpuTemperature" title="CPU temperature">N/A</span><span id="processCount">0 applications</span></div>
             </article>
             <article class="metric-card">
               <div class="metric-top"><span class="metric-icon icon-memory">▤</span><span class="metric-label" data-i18n="totalRam">TOTAL RAM</span><span class="metric-unit">MiB</span></div>
@@ -114,6 +109,11 @@
               <div class="metric-top"><span class="metric-icon icon-disk">◫</span><span class="metric-label" data-i18n="systemDisk">SYSTEM DISK</span><span class="metric-unit">%</span></div>
               <div class="metric-value"><strong id="totalDisk">0.0</strong><span>%</span></div>
               <div class="metric-foot"><span class="metric-note" data-i18n="systemDriveUsage">System drive usage</span><span class="metric-live" data-i18n="live">LIVE</span></div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-top"><span class="metric-icon icon-temp">⇅</span><span class="metric-label" data-i18n="diskIo">DISK I/O</span><span class="metric-unit" data-i18n="perSecond">/ sec</span></div>
+              <div class="metric-value"><strong id="totalDiskIo">0</strong><span id="diskIoUnit">B/s</span></div>
+              <div class="metric-foot"><span class="metric-note" id="diskIoBreakdown">R: 0 B/s · W: 0 B/s</span><span class="metric-live" data-i18n="live">LIVE</span></div>
             </article>
             <article class="metric-card">
               <div class="metric-top"><span class="metric-icon icon-down">↓</span><span class="metric-label" data-i18n="downloadSpeed">DOWNLOAD SPEED</span><span class="metric-unit" data-i18n="perSecond">/ sec</span></div>

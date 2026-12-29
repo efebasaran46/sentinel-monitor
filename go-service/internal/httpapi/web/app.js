@@ -5,6 +5,8 @@
   const liveMetrics = new Map();
   const liveMetricLastSeen = new Map();
   const terminatingApps = new Set();
+  const suspendedApps = new Set();
+  const controllingApps = new Set();
   const liveMetricTTL = 3000;
   const dismissedAlertStorageKey = "supheli.dismissed-alerts.v1";
   const dismissedHistoryStorageKey = "supheli.dismissed-history.v1";
@@ -38,7 +40,7 @@
       searchAppIp: "Search application or IP…", application: "APPLICATION", downloadedPerSecond: "DOWNLOADED / SEC",
       uploadedPerSecond: "UPLOADED / SEC", diskReadPerSecond: "DISK READ / SEC", diskWritePerSecond: "DISK WRITE / SEC",
       averageDisk: "AVG. DISK R/W", averageTemp: "AVG. TEMP", temperatureUnavailable: "Sensor unavailable",
-      systemDisk: "SYSTEM DISK", systemDriveUsage: "System drive usage", cpuTemperature: "CPU TEMPERATURE", thermalSensor: "WMI thermal sensor",
+      systemDisk: "SYSTEM DISK", systemDriveUsage: "System drive usage", diskIo: "DISK I/O", cpuTemperature: "CPU TEMPERATURE", thermalSensor: "WMI thermal sensor",
       remoteIpAddresses: "REMOTE IP ADDRESSES", action: "ACTION",
       moreIps: "+{count} more", ipConnections: "IP connections", rdapLookup: "Review ownership in RDAP",
       googleDns: "Google DNS", cloudflare: "Cloudflare", quad9: "Quad9", openDns: "Cisco OpenDNS",
@@ -62,6 +64,12 @@
       agentActive: "Data stream active", agentWaiting: "Waiting for agent", updatedAt: "Updated {time}",
       waitingData: "Waiting for data", appCount: "{count} applications", unknownApp: "Unknown application",
       processCountSuffix: "{count} processes", closeApp: "Close application",
+      suspendApp: "Suspend", resumeApp: "Resume",
+      suspendAppAria: "Suspend {count} processes for {app}",
+      resumeAppAria: "Resume {count} processes for {app}",
+      processControlSuccess: "{app}: {action} completed for {count} processes.",
+      processControlFailure: "{app}: {action} completed for {ok} processes; {failed} failed. {error}",
+      suspendAction: "Suspend",
       closeAppAria: "Close {count} processes for {app}",
       confirmTerminate: "All {count} listed processes for {app} will be closed. Unsaved work may be lost.",
       processCloseFailure: "Closed {closed} processes; could not close {failed}. {error}",
@@ -143,7 +151,7 @@
       searchAppIp: "Uygulama veya IP ara…", application: "UYGULAMA", downloadedPerSecond: "İNDİRİLEN / SN",
       uploadedPerSecond: "YÜKLENEN / SN", diskReadPerSecond: "DİSK OKUMA / SN", diskWritePerSecond: "DİSK YAZMA / SN",
       averageDisk: "ORT. DİSK O/Y", averageTemp: "ORT. SICAKLIK", temperatureUnavailable: "Sensör kullanılamıyor",
-      systemDisk: "SİSTEM DİSKİ", systemDriveUsage: "Sistem sürücüsü kullanımı", cpuTemperature: "CPU SICAKLIĞI", thermalSensor: "WMI termal sensör",
+      systemDisk: "SİSTEM DİSKİ", systemDriveUsage: "Sistem sürücüsü kullanımı", diskIo: "DİSK G/Ç", cpuTemperature: "CPU SICAKLIĞI", thermalSensor: "WMI termal sensör",
       remoteIpAddresses: "UZAK IP ADRESLERİ", action: "İŞLEM",
       moreIps: "+{count} daha", ipConnections: "IP bağlantıları", rdapLookup: "RDAP ile sahipliği incele",
       googleDns: "Google DNS", cloudflare: "Cloudflare", quad9: "Quad9", openDns: "Cisco OpenDNS",
@@ -167,6 +175,12 @@
       agentActive: "Veri akışı etkin", agentWaiting: "Aracı bekleniyor", updatedAt: "Güncellendi {time}",
       waitingData: "Veri bekleniyor", appCount: "{count} uygulama", unknownApp: "Bilinmeyen uygulama",
       processCountSuffix: "{count} süreç", closeApp: "Uygulamayı kapat",
+      suspendApp: "Dondur", resumeApp: "Devam",
+      suspendAppAria: "{app} için {count} süreci dondur",
+      resumeAppAria: "{app} için {count} süreci devam ettir",
+      processControlSuccess: "{app}: {count} süreç için {action} tamamlandı.",
+      processControlFailure: "{app}: {ok} süreç için {action} tamamlandı; {failed} başarısız. {error}",
+      suspendAction: "Dondurma",
       closeAppAria: "{app} için {count} süreci kapat",
       confirmTerminate: "{app} için listelenen {count} sürecin tamamı kapatılacak. Kaydedilmemiş veriler kaybolabilir.",
       processCloseFailure: "{closed} süreç kapatıldı; {failed} süreç kapatılamadı. {error}",
@@ -654,6 +668,8 @@
     let ram = 0;
     let down = 0;
     let up = 0;
+    let diskRead = 0;
+    let diskWrite = 0;
     let disk = 0;
     let temperature = null;
     const now = Date.now();
@@ -678,8 +694,10 @@
     for (const metric of metrics) {
       down += Number(metric.bytes_recv) || 0;
       up += Number(metric.bytes_sent) || 0;
+      diskRead += Number(metric.disk_read_bytes_per_sec) || 0;
+      diskWrite += Number(metric.disk_write_bytes_per_sec) || 0;
     }
-    return { cpu, ram, down, up, disk, temperature, metrics };
+    return { cpu, ram, down, up, diskRead, diskWrite, disk, temperature, metrics };
   }
 
   function renderLive() {
@@ -690,15 +708,18 @@
     $("#ramGb").textContent = `${prettyNumber(totals.ram / 1024, 2)} GiB`;
     $("#processCount").textContent = t("appCount", { count: groupProcessMetrics(totals.metrics).length });
     $("#totalDisk").textContent = prettyNumber(totals.disk, 1);
+    const tempEl = $("#cpuTemperature");
     if (totals.temperature === null) {
-      $("#cpuTemperature").textContent = "N/A";
-      $("#temperatureNote").textContent = totals.metrics.length ? t("temperatureUnavailable") : t("thermalSensor");
-      $("#temperatureStatus").textContent = t("offline");
+      tempEl.textContent = "N/A";
+      tempEl.title = totals.metrics.length ? t("temperatureUnavailable") : t("thermalSensor");
     } else {
-      $("#cpuTemperature").textContent = prettyNumber(totals.temperature, 1);
-      $("#temperatureNote").textContent = t("thermalSensor");
-      $("#temperatureStatus").textContent = t("live");
+      tempEl.textContent = `${prettyNumber(totals.temperature, 1)} °C`;
+      tempEl.title = t("thermalSensor");
     }
+    const diskIoParts = prettyBytes(totals.diskRead + totals.diskWrite, true).split(" ");
+    $("#totalDiskIo").textContent = diskIoParts.slice(0, -1).join(" ");
+    $("#diskIoUnit").textContent = diskIoParts.at(-1) || "B/s";
+    $("#diskIoBreakdown").textContent = `R: ${prettyBytes(totals.diskRead, true)} · W: ${prettyBytes(totals.diskWrite, true)}`;
 
     const down = prettyBytes(totals.down, true).split(" ");
     const up = prettyBytes(totals.up, true).split(" ");
@@ -852,14 +873,29 @@
         const actionCell = document.createElement("td");
         const actions = document.createElement("div");
         actions.className = "process-actions";
+        const appKey = group.app_name.toLocaleLowerCase(locale());
+        const isSuspended = suspendedApps.has(appKey);
+        const isBusy = terminatingApps.has(appKey) || controllingApps.has(appKey);
+
+        const suspendButton = document.createElement("button");
+        suspendButton.className = isSuspended ? "suspend-button is-suspended" : "suspend-button";
+        suspendButton.type = "button";
+        suspendButton.dataset.toggleSuspendApp = group.app_name;
+        suspendButton.disabled = isBusy;
+        suspendButton.textContent = isSuspended ? t("resumeApp") : t("suspendApp");
+        suspendButton.setAttribute(
+          "aria-label",
+          t(isSuspended ? "resumeAppAria" : "suspendAppAria", { app: group.app_name, count: group.processes.length })
+        );
+
         const terminateButton = document.createElement("button");
         terminateButton.className = "terminate-button";
         terminateButton.type = "button";
         terminateButton.dataset.terminateApp = group.app_name;
-        terminateButton.disabled = terminatingApps.has(group.app_name.toLocaleLowerCase(locale()));
+        terminateButton.disabled = isBusy;
         terminateButton.textContent = t("closeApp");
         terminateButton.setAttribute("aria-label", t("closeAppAria", { app: group.app_name, count: group.processes.length }));
-        actions.append(terminateButton);
+        actions.append(suspendButton, terminateButton);
         actionCell.append(actions);
         row.append(actionCell);
       }
@@ -1055,6 +1091,59 @@
   $("#processSearch").addEventListener("input", renderLive);
   $("#processRows").addEventListener("click", async (event) => {
     if (!(event.target instanceof Element)) return;
+    const suspendBtn = event.target.closest("button[data-toggle-suspend-app]");
+    if (suspendBtn) {
+      const appName = suspendBtn.dataset.toggleSuspendApp || t("appLabel");
+      const appKey = appName.toLocaleLowerCase(locale());
+      const processes = Array.from(liveMetrics.values()).filter((process) =>
+        String(process.app_name || t("unknownApp")).trim().toLocaleLowerCase(locale()) === appKey);
+      if (!processes.length || !processTerminationEnabled || controllingApps.has(appKey) || terminatingApps.has(appKey)) return;
+      const action = suspendedApps.has(appKey) ? "resume" : "suspend";
+      controllingApps.add(appKey);
+      renderLive();
+      try {
+        const results = await Promise.all(processes.map(async (process) => {
+          try {
+            await requestJSON("/api/processes/control", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action, pid: process.pid, app_name: process.app_name }),
+            });
+            return { status: "ok" };
+          } catch (error) {
+            if (error.status === 404 || error.status === 409) {
+              return { status: "gone" };
+            }
+            return { status: "failed", error };
+          }
+        }));
+        const okCount = results.filter((r) => r.status === "ok").length;
+        const failures = results.filter((r) => r.status === "failed");
+        if (okCount > 0) {
+          if (action === "suspend") suspendedApps.add(appKey);
+          else suspendedApps.delete(appKey);
+        }
+        if (failures.length) {
+          showToast(t("processControlFailure", {
+            app: appName,
+            action: defenseActionLabel(action),
+            ok: okCount,
+            failed: failures.length,
+            error: failures[0].error.message,
+          }));
+        } else {
+          showToast(t("processControlSuccess", {
+            app: appName,
+            action: defenseActionLabel(action),
+            count: okCount,
+          }));
+        }
+      } finally {
+        controllingApps.delete(appKey);
+        renderLive();
+      }
+      return;
+    }
     const button = event.target.closest("button[data-terminate-app]");
     if (!button) return;
     const appName = button.dataset.terminateApp || t("appLabel");
@@ -1522,6 +1611,7 @@
   }
 
   function defenseActionLabel(action) {
+    if (action === "suspend") return t("suspendAction");
     if (action === "resume") return t("resumeAction");
     if (action === "terminate") return t("terminateAction");
     if (action === "whitelist") return t("whitelistAction");

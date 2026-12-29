@@ -1,3 +1,5 @@
+**Language:** English | [Türkçe](README.tr.md)
+
 # Sentinel Monitor
 
 Sentinel Monitor is a local-first Windows endpoint security and telemetry platform. It combines a C++17 endpoint agent with a Go HTTPS service to deliver live process visibility, historical system telemetry, real-time network and DNS enforcement, ransomware behavior containment, and Zero-Trust execution control.
