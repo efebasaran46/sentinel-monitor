@@ -40,10 +40,11 @@ Sentinel Monitor runs as two cooperating processes:
 ```
 
 - **C++ endpoint agent (`cpp-agent`)**: collects per-process and system telemetry, enforces Active Defense policies, and reports structured security events to the Go service.
-- **Go service (`go-service`)**: exposes the authenticated HTTPS dashboard and WebSocket stream, validates the 15-field metrics contract, runs alert and threat-intelligence analysis, persists history in SQLite, and relays token-protected control commands to the agent.
+- **Go service (`go-service`)**: exposes the authenticated HTTPS dashboard and WebSocket stream, validates the 17-field metrics contract, runs alert and threat-intelligence analysis, persists history in SQLite, relays token-protected control commands to the agent, and hosts the plugin registry and declarative plugin UI API.
 - **Embedded web dashboard**: self-contained HTML, CSS, and JavaScript assets compiled into the Go binary; no Node.js runtime or external web server is required.
+- **External plugins**: independent executables placed in the `plugins/` folder next to the launcher/installed monitor; they register over loopback with the shared agent token and declare their dashboard tab, cards, table, and actions as JSON.
 
-The metrics contract is defined in `contracts/metrics.schema.json`, including per-process disk I/O, system disk usage, and the nullable CPU temperature field.
+The metrics contract is defined in `contracts/metrics.schema.json`, including per-process disk I/O, system disk usage, and the nullable CPU temperature field. The plugin contract is defined in `contracts/plugin.schema.json`.
 
 ## Quick Start: Setup and Launch
 
@@ -53,8 +54,8 @@ The metrics contract is defined in `contracts/metrics.schema.json`, including pe
 
 1. Keep `SentinelSetup.exe` alongside `monitor.exe` and `cpp-agent.exe` (or within the same project tree).
 2. Run `SentinelSetup.exe` and approve the Windows Administrator (UAC) prompt.
-3. Confirm installation to `C:\Program Files\SentinelEDR`. The installer copies the launcher, Go service, and C++ agent, creates a **Sentinel Monitor** Desktop shortcut, and starts the installed `SentinelLauncher.exe`.
-4. Complete the first-run credential prompt. The launcher provisions security material, starts both services, and opens `https://localhost:8080` when the HTTPS health check passes.
+3. Confirm installation to `C:\Program Files\SentinelEDR`. The installer copies the launcher, Go service, C++ agent, and any executables in the `plugins/` folder, creates a **Sentinel Monitor** Desktop shortcut, and starts the installed `SentinelLauncher.exe`.
+4. Complete the first-run credential prompt. The launcher provisions security material, starts both services, loads plugins from `plugins/`, and opens `https://localhost:8080` when the HTTPS health check passes.
 
 No PowerShell, Python, or external runtime is required.
 
@@ -67,7 +68,7 @@ No PowerShell, Python, or external runtime is required.
 3. Approve the UAC prompt when the elevated C++ agent starts.
 4. Sign in to the dashboard at `https://localhost:8080`.
 
-Subsequent launches reuse the encrypted configuration. Run `SentinelLauncher.exe --configure` to replace the saved username, password, and agent token.
+Subsequent launches reuse the encrypted configuration. Run `SentinelLauncher.exe --configure` to replace the saved username, password, and agent token. The launcher stays in the foreground as a supervisor: press `Ctrl+C` or close the monitor process to stop the Go service and all plugin processes together. Any `.exe` files in the `plugins/` folder next to the launcher (or next to the installed `monitor.exe`) are started automatically.
 
 ### First-Run Provisioning and Security Flow
 
@@ -78,16 +79,20 @@ The native launcher performs all provisioning automatically:
 - **Trust establishment**: the CA is added to the current user's Windows trusted root store with `certutil`; no PowerShell is invoked.
 - **Controlled startup**: the Go service starts hidden at `HIGH` priority, the C++ agent starts elevated through UAC at `HIGH` priority, and both receive the same agent token through the inherited environment.
 - **Readiness verification**: the launcher waits for `https://localhost:8080/healthz` over TLS using the local CA before opening the browser.
+- **Plugin supervision**: after the health check passes, every `.exe` directly under `plugins/` is hashed (SHA-256), added to the SQLite execution whitelist, assigned a free loopback port starting at `127.0.0.1:9101`, and started hidden with `SENTINEL_CORE_URL`, `SENTINEL_AGENT_TOKEN`, and `SENTINEL_PLUGIN_PORT` in its environment. Plugin output is appended to `plugin-<name>.log`, and every plugin process is terminated when the monitor exits or the launcher receives `Ctrl+C`.
 
 ### Runtime Locations
 
 | Path | Purpose |
 |---|---|
 | `C:\Program Files\SentinelEDR\` | Installed launcher, monitor, and agent binaries |
+| `C:\Program Files\SentinelEDR\plugins\` | Installed external plugin executables (`*.exe`) |
+| `plugins\` (portable) | External plugin executables discovered by the launcher |
 | `%LOCALAPPDATA%\SentinelEDR\config.dat` | DPAPI-encrypted credentials and agent token |
 | `%LOCALAPPDATA%\SentinelEDR\certs\` | Server certificate and private key |
 | `%LOCALAPPDATA%\SentinelEDR\monitor.db` | SQLite telemetry, alerts, security events, and whitelist |
 | `%LOCALAPPDATA%\SentinelEDR\monitor.log` | Go service runtime log |
+| `%LOCALAPPDATA%\SentinelEDR\plugin-<name>.log` | Standard output and error log for each started plugin |
 | `%LOCALAPPDATA%\KasaLocalCA\` | Local CA certificate and private signing key |
 
 ## Telemetry and Metrics
@@ -159,6 +164,17 @@ The agent continuously evaluates new process creation and executable image loads
 - Repeated alerts for the same application are suppressed for a configurable cooldown period.
 - Structured security events are persisted in SQLite and correlated with the live process snapshot and Active Defense panels.
 
+## Plugin Extensions
+
+Sentinel Monitor supports external plugins as standalone executables that integrate without recompiling the agent or monitor.
+
+- **Discovery and trust**: the launcher scans the top-level `plugins/` folder for `.exe` files, records each SHA-256 hash in the SQLite execution whitelist, injects `SENTINEL_CORE_URL=http://127.0.0.1:8081`, the shared `SENTINEL_AGENT_TOKEN`, and `SENTINEL_PLUGIN_PORT` (from `9101`), and starts each plugin hidden. Plugin processes are killed when the launcher stops the monitor or receives `Ctrl+C`.
+- **Loopback-only plugin API**: plugins call `POST /api/plugins/register`, `/api/plugins/heartbeat`, `/api/plugins/data`, and `/api/plugins/alert` on `127.0.0.1:8081` with `X-Sentinel-Token` (or `X-Agent-Token`) set to the shared agent token. Non-loopback requests are rejected with HTTP 403 and missing/invalid tokens with HTTP 401.
+- **Declarative dashboard schema**: registration declares the tab title, icon, metric cards, optional searchable/filterable table, and action buttons with English (`en`) and Turkish (`tr`) labels or plain strings. The contract is documented in `contracts/plugin.schema.json`; data values for undeclared cards or columns are rejected.
+- **Live state and alerts**: the Go service tracks plugin heartbeats (30-second TTL, then `offline`), stores the latest cards/rows, and broadcasts `plugin_update` and `plugin_alert` WebSocket messages. Plugin alerts are persisted in the alert history, relayed to the C++ agent for desktop notification, and shown in the Security Alerts view.
+- **Secure action proxy**: dashboard actions call `POST /api/ui/plugins/{plugin_id}/action/{action_id}` with an authenticated session; the Go service forwards them to the plugin's loopback `control_url` at `/action/{action_id}` with the shared token, a 10-second timeout, and no redirects.
+- **Sample plugin**: `go-service/cmd/sample-plugin` reports logical drive capacity, free space, usage percentage, and per-volume status, and exposes **Refresh** and confirmable **Run scan** actions. Build it to `plugins/sample-plugin.exe` to see a complete plugin tab in the dashboard.
+
 ## Embedded Security Dashboard
 
 The dashboard is fully embedded in the Go service and includes:
@@ -167,6 +183,7 @@ The dashboard is fully embedded in the Go service and includes:
 - **Usage History**: per-minute application summaries with disk read/write averages and temperature, plus JSON/CSV export.
 - **Security Alerts**: active alerts with application, PID, severity, rule, and remote destinations.
 - **Active Defense**: pending Zero-Trust approvals, ransomware suspensions, blocked network connections, recent execution decisions, and whitelist management.
+- **Plugins**: a Plugins sidebar section is generated from registered plugins; each tab renders the plugin's localized cards, table (with search and declared filters), online/offline state, and action buttons with confirmation prompts.
 - **Phone QR**: generates a local QR code for an authenticated session using a selected private LAN address; no third-party service receives the address.
 
 ## Network Ports and Security Model
@@ -176,11 +193,12 @@ The dashboard is fully embedded in the Go service and includes:
 | `8080` | `0.0.0.0` | HTTPS + WSS | Authenticated dashboard, APIs, and live WebSocket stream |
 | `8081` | `127.0.0.1` | HTTP | Loopback-only agent metrics and security-event ingestion |
 | `9090` | `127.0.0.1` | HTTP | Loopback-only token-protected agent control and blacklist sync |
+| `9101+` | `127.0.0.1` | HTTP | Loopback-only plugin action endpoints (`control_url`), one port per plugin |
 
 - Dashboard sessions use HttpOnly, SameSite=Strict, Secure cookies.
 - Control commands are relayed through the Go service and require the same 64-character `SENTINEL_AGENT_TOKEN` in both processes.
 - A token mismatch returns HTTP 502 from the Go API and HTTP 401 from the agent; protected-process refusal returns HTTP 403.
-- The metrics and security-event endpoints reject non-loopback requests.
+- The metrics, security-event, and plugin API endpoints reject non-loopback requests; plugin registration, data, heartbeats, alerts, and action proxying also require the shared agent token.
 - The generated CA is trusted only for the current Windows user. Other devices must import `%LOCALAPPDATA%\KasaLocalCA\root.cer`. Restrict port 8080 with Windows Firewall and never expose it to the public internet.
 
 ## Requirements
@@ -204,6 +222,7 @@ go vet ./...
 go build ./cmd/monitor
 go build -o ..\SentinelLauncher.exe ./cmd/launcher
 Copy-Item ..\SentinelLauncher.exe ..\SentinelSetup.exe
+go build -o ..\plugins\sample-plugin.exe ./cmd/sample-plugin
 ```
 
 After editing embedded dashboard assets under `go-service/internal/httpapi/web/`, rebuild `monitor.exe` so the `go:embed` bundle is updated.
@@ -225,14 +244,17 @@ With Visual Studio multi-config generators, configure without `-DCMAKE_BUILD_TYP
 - `cpp-agent/build/bin/cpp-agent.exe` or `cpp-agent/build/cpp-agent.exe` depending on generator: C++ endpoint agent.
 - `SentinelLauncher.exe`: portable launcher and provisioner.
 - `SentinelSetup.exe`: setup-branded copy of the launcher with the optional Program Files installation prompt.
+- `plugins/sample-plugin.exe`: optional reference plugin reporting logical drive health (placeholder tabs appear once started by the launcher).
 
 ### Repository Layout
 
 | Path | Description |
 |---|---|
-| `go-service/` | Go service, embedded dashboard, launcher, and tests |
+| `go-service/` | Go service, embedded dashboard, launcher, sample plugin, and tests |
 | `cpp-agent/` | C++17 agent, Active Defense modules, and CMake configuration |
 | `contracts/metrics.schema.json` | Source-of-truth JSON contract for metrics, events, control commands, and blacklist sync |
+| `contracts/plugin.schema.json` | Source-of-truth JSON contract for plugin registration, data, heartbeats, alerts, and actions |
+| `plugins/` | Optional plugin executables (`*.exe`) discovered by the launcher |
 | `sertificate/` | Legacy certificate tooling kept for compatibility; not used by the native launcher |
 
 Detailed service configuration, API endpoints, and WebSocket message contracts are documented in [`go-service/README.md`](go-service/README.md).
@@ -243,5 +265,6 @@ Detailed service configuration, API endpoints, and WebSocket message contracts a
 - **Short-lived processes**: processes that start and exit between polling intervals may be absent from snapshots.
 - **Temperature availability**: virtual machines and desktops without a compatible ACPI thermal zone report `null`/`N/A`.
 - **Administrator requirement**: Kernel ETW network accounting, WFP enforcement, and process suspension/termination require an elevated agent.
-- **Port conflicts**: the launcher refuses to start if ports 8080 or 9090 are already in use; stop existing service or agent processes first.
+- **Port conflicts**: the launcher refuses to start if ports 8080 or 9090 are already in use; stop existing service or agent processes first. Plugin ports are allocated dynamically from the first free port at or above 9101.
+- **Plugin lifecycle**: plugins are not restarted automatically if they crash while the monitor is running; the launcher reports them `offline` after 30 seconds without a heartbeat and restarts them on the next launch. Closing the launcher console window abruptly may leave plugins running; use `Ctrl+C` or stop the monitor process normally for clean shutdown.
 - **Certificate changes**: if local CA files are removed or regenerated, re-import `root.cer` on any LAN client devices.

@@ -2,10 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"supheli-aktivite-araci/go-service/internal/store"
 )
 
 func TestProtectDataRoundTrip(t *testing.T) {
@@ -117,5 +123,121 @@ func TestCreateShortcutFile(t *testing.T) {
 	}
 	if info.Size() == 0 {
 		t.Fatal("shortcut file is empty")
+	}
+}
+
+func TestDiscoverPluginExecutables(t *testing.T) {
+	root := t.TempDir()
+	pluginsDir := filepath.Join(root, "plugins")
+	if err := os.MkdirAll(filepath.Join(pluginsDir, "nested"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"zeta.exe", "Alpha.EXE", "notes.txt"} {
+		if err := os.WriteFile(filepath.Join(pluginsDir, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(pluginsDir, "nested", "ignored.exe"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	programs, err := collectPluginPrograms(pluginsDir)
+	if err != nil {
+		t.Fatalf("collectPluginPrograms() error = %v", err)
+	}
+	if len(programs) != 2 || programs[0].Name != "Alpha.EXE" || programs[1].Name != "zeta.exe" {
+		t.Fatalf("collectPluginPrograms() = %+v", programs)
+	}
+	expected := sha256.Sum256([]byte("zeta.exe"))
+	if programs[1].SHA256 != hex.EncodeToString(expected[:]) {
+		t.Fatalf("zeta.exe hash = %s", programs[1].SHA256)
+	}
+
+	missing, err := discoverPluginExecutables(filepath.Join(root, "missing"))
+	if err != nil || len(missing) != 0 {
+		t.Fatalf("discoverPluginExecutables(missing) = %v, %v", missing, err)
+	}
+}
+
+func TestAssignPluginPortsAvoidsBusyPorts(t *testing.T) {
+	programs := []pluginProgram{{Name: "a.exe"}, {Name: "b.exe"}, {Name: "c.exe"}}
+	busy := map[int]bool{9101: true, 9103: true}
+	if err := assignPluginPorts(programs, 9101, func(port int) bool { return !busy[port] }); err != nil {
+		t.Fatalf("assignPluginPorts() error = %v", err)
+	}
+	if programs[0].Port != 9102 || programs[1].Port != 9104 || programs[2].Port != 9105 {
+		t.Fatalf("assigned ports = %d, %d, %d", programs[0].Port, programs[1].Port, programs[2].Port)
+	}
+}
+
+func TestPluginEnvironmentOverridesSentinelVariables(t *testing.T) {
+	environment := pluginEnvironment(
+		[]string{
+			"PATH=C:\\Windows",
+			"SENTINEL_AGENT_TOKEN=old",
+			"sentinel_plugin_port=1",
+			"SENTINEL_CORE_URL=http://old",
+			"MONITOR_USERNAME=admin",
+			"MONITOR_PASSWORD=secret-password",
+		},
+		"http://127.0.0.1:8081", "token", 9102,
+	)
+	joined := strings.Join(environment, "\n")
+	if !strings.Contains(joined, "PATH=C:\\Windows") {
+		t.Fatal("inherited environment variable was dropped")
+	}
+	if strings.Contains(joined, "old") || strings.Contains(joined, "=1") ||
+		strings.Contains(joined, "MONITOR_USERNAME") || strings.Contains(joined, "secret-password") {
+		t.Fatalf("stale or sensitive environment variables were kept: %s", joined)
+	}
+	for _, expected := range []string{
+		"SENTINEL_CORE_URL=http://127.0.0.1:8081",
+		"SENTINEL_AGENT_TOKEN=token",
+		"SENTINEL_PLUGIN_PORT=9102",
+	} {
+		if !strings.Contains(joined, expected) {
+			t.Fatalf("plugin environment is missing %q: %s", expected, joined)
+		}
+	}
+}
+
+func TestWhitelistPluginProgramsAndCopyPlugins(t *testing.T) {
+	root := t.TempDir()
+	pluginsDir := filepath.Join(root, "plugins")
+	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pluginPath := filepath.Join(pluginsDir, "sample.exe")
+	if err := os.WriteFile(pluginPath, []byte("plugin-binary"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	programs, err := collectPluginPrograms(pluginsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	databasePath := filepath.Join(root, "monitor.db")
+	if err := whitelistPluginPrograms(databasePath, programs); err != nil {
+		t.Fatalf("whitelistPluginPrograms() error = %v", err)
+	}
+	database, err := store.Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	entries, err := database.ListWhitelistedHashes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].SHA256 != programs[0].SHA256 || entries[0].ProcessName != "sample.exe" {
+		t.Fatalf("whitelist entries = %+v", entries)
+	}
+
+	targetDir := filepath.Join(root, "installed", "plugins")
+	if err := copyPluginDirectory(pluginsDir, targetDir); err != nil {
+		t.Fatalf("copyPluginDirectory() error = %v", err)
+	}
+	copied, err := os.ReadFile(filepath.Join(targetDir, "sample.exe"))
+	if err != nil || string(copied) != "plugin-binary" {
+		t.Fatalf("copied plugin = %q, %v", copied, err)
 	}
 }

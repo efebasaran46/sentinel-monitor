@@ -73,8 +73,10 @@ type Server struct {
 	secureCookie     bool
 	logger           *log.Logger
 	alertClient      *http.Client
+	pluginClient     *http.Client
 	alertQueue       chan analyzer.Alert
 	hub              *hub
+	plugins          *pluginRegistry
 	threatIntel      *threatintel.Engine
 	blacklistDirty   chan struct{}
 	blacklistSyncMu  sync.Mutex
@@ -133,8 +135,15 @@ func New(database *store.Store, processAggregator *aggregator.Aggregator,
 				return http.ErrUseLastResponse
 			},
 		},
+		pluginClient: &http.Client{
+			Timeout: pluginActionTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 		alertQueue:    make(chan analyzer.Alert, 128),
 		hub:           newHub(options.Logger),
+		plugins:       newPluginRegistry(),
 		latestByPID:   make(map[uint32]liveMetric),
 		loginAttempts: make(map[string]loginAttempt),
 	}
@@ -153,6 +162,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/processes/control", s.controlProcess)
 	mux.HandleFunc("/api/security-events", s.securityEvents)
 	mux.HandleFunc("/api/whitelist", s.whitelist)
+	s.registerPluginRoutes(mux)
 	mux.HandleFunc("/ws", s.webSocket)
 	mux.HandleFunc("/healthz", s.health)
 	dashboard, err := embeddedDashboard()
@@ -177,6 +187,7 @@ func (s *Server) AgentHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/metrics", s.receiveMetric)
 	mux.HandleFunc("/api/security-events", s.securityEvents)
+	s.registerPluginRoutes(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
@@ -454,6 +465,7 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) {
 		"security_events":     true,
 		"whitelist":           s.commandURL != "" && s.agentToken != "",
 		"blacklist_sync":      s.blacklistURL != "" && s.agentToken != "",
+		"plugins":             s.agentToken != "",
 	})
 }
 
@@ -633,6 +645,19 @@ func (s *Server) webSocket(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	for _, plugin := range s.plugins.list() {
+		payload, err := json.Marshal(wsPluginUpdateMessage{Type: "plugin_update", Plugin: plugin})
+		if err != nil {
+			s.logger.Printf("encode initial websocket plugin state: %v", err)
+			continue
+		}
+		select {
+		case client.send <- payload:
+		case <-client.done:
+			s.hub.unregister(client)
+			return
+		}
+	}
 	s.hub.readPump(client)
 }
 
@@ -732,7 +757,7 @@ func (s *Server) pruneLoginAttemptsLocked(now time.Time) {
 
 func (s *Server) RunBackground(ctx context.Context) {
 	var workers sync.WaitGroup
-	workers.Add(4)
+	workers.Add(5)
 	go func() {
 		defer workers.Done()
 		s.summaryWriter(ctx)
@@ -748,6 +773,12 @@ func (s *Server) RunBackground(ctx context.Context) {
 	go func() {
 		defer workers.Done()
 		s.blacklistSyncer(ctx)
+	}()
+	go func() {
+		defer workers.Done()
+		s.plugins.run(ctx, func(state contract.PluginState) {
+			s.broadcastJSON(wsPluginUpdateMessage{Type: "plugin_update", Plugin: state})
+		})
 	}()
 	<-ctx.Done()
 	s.hub.close()

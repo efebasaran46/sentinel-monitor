@@ -40,10 +40,11 @@ Sentinel Monitor, birlikte çalışan iki süreç olarak çalışır:
 ```
 
 - **C++ uç nokta aracısı (`cpp-agent`)**: süreç bazlı ve sistem geneli telemetriyi toplar, Aktif Savunma politikalarını uygular ve yapılandırılmış güvenlik olaylarını Go servisine bildirir.
-- **Go servisi (`go-service`)**: kimlik doğrulamalı HTTPS kontrol panelini ve WebSocket akışını sunar, 15 alanlı metrik sözleşmesini doğrular, uyarı ve tehdit istihbaratı analizini çalıştırır, geçmişi SQLite'ta saklar ve token korumalı kontrol komutlarını aracıya iletir.
+- **Go servisi (`go-service`)**: kimlik doğrulamalı HTTPS kontrol panelini ve WebSocket akışını sunar, 17 alanlı metrik sözleşmesini doğrular, uyarı ve tehdit istihbaratı analizini çalıştırır, geçmişi SQLite'ta saklar, token korumalı kontrol komutlarını aracıya iletir ve eklenti kayıt defteri ile bildirimsel eklenti arayüzü API'sini barındırır.
 - **Gömülü web kontrol paneli**: Go ikili dosyasına derlenmiş bağımsız HTML, CSS ve JavaScript varlıklarından oluşur; Node.js çalışma zamanı veya harici bir web sunucusu gerektirmez.
+- **Harici eklentiler**: başlatıcının (veya kurulu monitor'ün) yanındaki `plugins/` klasörüne konan bağımsız çalıştırılabilir dosyalar; ortak aracı token'ıyla geri döngü üzerinden kayıt olur ve kontrol paneli sekmesini, kartlarını, tablosunu ve aksiyonlarını JSON olarak bildirir.
 
-Metrik sözleşmesi, süreç bazlı disk G/Ç, sistem disk kullanımı ve boş bırakılabilir (nullable) CPU sıcaklığı alanlarını içerecek şekilde `contracts/metrics.schema.json` dosyasında tanımlanır.
+Metrik sözleşmesi, süreç bazlı disk G/Ç, sistem disk kullanımı ve boş bırakılabilir (nullable) CPU sıcaklığı alanlarını içerecek şekilde `contracts/metrics.schema.json` dosyasında tanımlanır. Eklenti sözleşmesi `contracts/plugin.schema.json` dosyasında tanımlıdır.
 
 ## Hızlı Başlangıç: Kurulum ve Çalıştırma
 
@@ -53,8 +54,8 @@ Metrik sözleşmesi, süreç bazlı disk G/Ç, sistem disk kullanımı ve boş b
 
 1. `SentinelSetup.exe` dosyasını `monitor.exe` ve `cpp-agent.exe` ile aynı klasörde (veya aynı proje ağacında) tutun.
 2. `SentinelSetup.exe` dosyasını çalıştırın ve Windows Yönetici (UAC) istemini onaylayın.
-3. `C:\Program Files\SentinelEDR` konumuna kurulumu onaylayın. Kurulum programı başlatıcıyı, Go servisini ve C++ aracısını kopyalar, masaüstüne **Sentinel Monitor** kısayolunu oluşturur ve kurulu `SentinelLauncher.exe` dosyasını başlatır.
-4. İlk çalıştırmadaki kimlik bilgisi istemini tamamlayın. Başlatıcı güvenlik materyallerini hazırlar, her iki servisi başlatır ve HTTPS sağlık kontrolü geçtiğinde `https://localhost:8080` adresini açar.
+3. `C:\Program Files\SentinelEDR` konumuna kurulumu onaylayın. Kurulum programı başlatıcıyı, Go servisini, C++ aracısını ve `plugins/` klasöründeki çalıştırılabilir dosyaları kopyalar, masaüstüne **Sentinel Monitor** kısayolunu oluşturur ve kurulu `SentinelLauncher.exe` dosyasını başlatır.
+4. İlk çalıştırmadaki kimlik bilgisi istemini tamamlayın. Başlatıcı güvenlik materyallerini hazırlar, her iki servisi başlatır, `plugins/` klasöründeki eklentileri yükler ve HTTPS sağlık kontrolü geçtiğinde `https://localhost:8080` adresini açar.
 
 PowerShell, Python veya harici bir çalışma zamanı gerekmez.
 
@@ -67,7 +68,7 @@ PowerShell, Python veya harici bir çalışma zamanı gerekmez.
 3. Yükseltilmiş ayrıcalıklarla çalışan C++ aracısı başladığında UAC istemini onaylayın.
 4. `https://localhost:8080` adresindeki kontrol paneline giriş yapın.
 
-Sonraki başlatmalarda şifrelenmiş yapılandırma yeniden kullanılır. Kayıtlı kullanıcı adını, şifreyi ve aracı token'ını değiştirmek için `SentinelLauncher.exe --configure` komutunu çalıştırın.
+Sonraki başlatmalarda şifrelenmiş yapılandırma yeniden kullanılır. Kayıtlı kullanıcı adını, şifreyi ve aracı token'ını değiştirmek için `SentinelLauncher.exe --configure` komutunu çalıştırın. Başlatıcı ön planda denetleyici olarak kalır: `Ctrl+C` tuşuna basmak veya monitor sürecini kapatmak Go servisini ve tüm eklenti süreçlerini birlikte durdurur. Başlatıcının (veya kurulu `monitor.exe` dosyasının) yanındaki `plugins/` klasöründeki tüm `.exe` dosyaları otomatik olarak başlatılır.
 
 ### İlk Çalıştırma Hazırlığı ve Güvenlik Akışı
 
@@ -78,16 +79,20 @@ Yerel başlatıcı tüm hazırlık işlemlerini otomatik olarak gerçekleştirir
 - **Güven oluşturma**: CA, `certutil` kullanılarak geçerli kullanıcının Windows güvenilen kök sertifika deposuna eklenir; PowerShell çağrılmaz.
 - **Kontrollü başlatma**: Go servisi `HIGH` önceliğinde gizli olarak, C++ aracısı ise UAC üzerinden yükseltilmiş ve `HIGH` önceliğinde başlatılır; her ikisi de aynı aracı token'ını devralınan ortam değişkeni üzerinden alır.
 - **Hazırlık doğrulaması**: başlatıcı, tarayıcıyı açmadan önce yerel CA'yı kullanarak TLS üzerinden `https://localhost:8080/healthz` yanıtını bekler.
+- **Eklenti denetimi**: sağlık kontrolü geçtikten sonra `plugins/` altındaki her `.exe` dosyası SHA-256 ile özetlenir, SQLite çalıştırma beyaz listesine eklenir, `127.0.0.1:9101`den başlayarak boş bir geri döngü portu atanır ve ortamında `SENTINEL_CORE_URL`, `SENTINEL_AGENT_TOKEN` ve `SENTINEL_PLUGIN_PORT` ile gizli olarak başlatılır. Eklenti çıktıları `plugin-<ad>.log` dosyasına eklenir; monitor çıkışında veya başlatıcı `Ctrl+C` aldığında tüm eklenti süreçleri sonlandırılır.
 
 ### Çalışma Zamanı Konumları
 
 | Yol | Amaç |
 |---|---|
 | `C:\Program Files\SentinelEDR\` | Kurulu başlatıcı, monitor ve aracı ikili dosyaları |
+| `C:\Program Files\SentinelEDR\plugins\` | Kurulu harici eklenti çalıştırılabilir dosyaları (`*.exe`) |
+| `plugins\` (taşınabilir) | Başlatıcının keşfettiği harici eklenti çalıştırılabilir dosyaları |
 | `%LOCALAPPDATA%\SentinelEDR\config.dat` | DPAPI ile şifrelenmiş kimlik bilgileri ve aracı token'ı |
 | `%LOCALAPPDATA%\SentinelEDR\certs\` | Sunucu sertifikası ve özel anahtar |
 | `%LOCALAPPDATA%\SentinelEDR\monitor.db` | SQLite telemetri, uyarılar, güvenlik olayları ve beyaz liste |
 | `%LOCALAPPDATA%\SentinelEDR\monitor.log` | Go servisi çalışma zamanı günlüğü |
+| `%LOCALAPPDATA%\SentinelEDR\plugin-<ad>.log` | Başlatılan her eklentinin standart çıktı ve hata günlüğü |
 | `%LOCALAPPDATA%\KasaLocalCA\` | Yerel CA sertifikası ve özel imza anahtarı |
 
 ## Telemetri ve Metrikler
@@ -159,6 +164,17 @@ Aracı, ETW süreç ve görüntü yükleme olaylarını kullanarak yeni süreç 
 - Aynı uygulama için tekrarlanan uyarılar yapılandırılabilir bir bekleme süresi boyunca bastırılır.
 - Yapılandırılmış güvenlik olayları SQLite'ta saklanır ve canlı süreç anlık görüntüsü ile Aktif Savunma panelleriyle ilişkilendirilir.
 
+## Eklenti Uzantıları
+
+Sentinel Monitor, aracıyı veya monitor'ü yeniden derlemeye gerek kalmadan entegre olan bağımsız çalıştırılabilir dosyalar biçiminde harici eklentileri destekler.
+
+- **Keşif ve güven**: başlatıcı üst düzey `plugins/` klasöründeki `.exe` dosyalarını tarar, her birinin SHA-256 özetini SQLite çalıştırma beyaz listesine kaydeder, `SENTINEL_CORE_URL=http://127.0.0.1:8081`, ortak `SENTINEL_AGENT_TOKEN` ve `SENTINEL_PLUGIN_PORT` (`9101`den başlayarak) değişkenlerini enjekte eder ve her eklentiyi gizli olarak başlatır. Başlatıcı monitor'ü durdurduğunda veya `Ctrl+C` aldığında eklenti süreçleri sonlandırılır.
+- **Yalnızca geri döngü eklenti API'si**: eklentiler `127.0.0.1:8081` üzerindeki `POST /api/plugins/register`, `/api/plugins/heartbeat`, `/api/plugins/data` ve `/api/plugins/alert` uç noktalarını ortak aracı token'ına eşit `X-Sentinel-Token` (veya `X-Agent-Token`) başlığıyla çağırır. Geri döngü dışı istekler HTTP 403, eksik/geçersiz token'lar HTTP 401 ile reddedilir.
+- **Bildirimsel kontrol paneli şeması**: kayıt; sekme başlığı, simge, metrik kartları, isteğe bağlı aranabilir/filtrelenebilir tablo ve İngilizce (`en`) ile Türkçe (`tr`) etiketli ya da düz metinli aksiyon düğmelerini bildirir. Sözleşme `contracts/plugin.schema.json` dosyasında belgelenir; bildirilmemiş kart veya sütunlara ait veri değerleri reddedilir.
+- **Canlı durum ve uyarılar**: Go servisi eklenti kalp atışlarını izler (30 saniye sonra `offline`), son kart/satır verilerini saklar ve `plugin_update` ile `plugin_alert` WebSocket mesajlarını yayınlar. Eklenti uyarıları uyarı geçmişine kaydedilir, masaüstü bildirimi için C++ aracısına iletilir ve Güvenlik Uyarıları görünümünde gösterilir.
+- **Güvenli aksiyon proxy'si**: kontrol paneli aksiyonları oturum açmış `POST /api/ui/plugins/{plugin_id}/action/{action_id}` isteği gönderir; Go servisi bunu eklentinin geri döngü `control_url` adresindeki `/action/{action_id}` yoluna ortak token, 10 saniyelik zaman aşımı ve yönlendirme olmadan iletir.
+- **Örnek eklenti**: `go-service/cmd/sample-plugin` mantıksal sürücü kapasitesini, boş alanı, kullanım yüzdesini ve sürücü başına durumu bildirir; **Yenile** ve onay isteyen **Tarama çalıştır** aksiyonlarını sunar. Kontrol panelinde eksiksiz bir eklenti sekmesi görmek için `plugins/sample-plugin.exe` olarak derleyin.
+
 ## Gömülü Güvenlik Kontrol Paneli
 
 Kontrol paneli Go servisine tamamen gömülüdür ve şunları içerir:
@@ -167,6 +183,7 @@ Kontrol paneli Go servisine tamamen gömülüdür ve şunları içerir:
 - **Kullanım Geçmişi**: disk okuma/yazma ortalamaları ve sıcaklık içeren dakikalık uygulama özetleri ile JSON/CSV dışa aktarma.
 - **Güvenlik Uyarıları**: uygulama, PID, önem derecesi, kural ve uzak hedeflerle etkin uyarılar.
 - **Aktif Savunma**: bekleyen Sıfır Güven onayları, fidye yazılımı askıları, engellenen ağ bağlantıları, son çalıştırma kararları ve beyaz liste yönetimi.
+- **Eklentiler**: kayıtlı eklentilerden oluşturulan bir Eklentiler kenar çubuğu bölümü; her sekme eklentinin yerelleştirilmiş kartlarını, tablosunu (arama ve bildirilen filtrelerle), çevrimiçi/çevrimdışı durumunu ve onay istemli aksiyon düğmelerini gösterir.
 - **Telefon QR**: seçilen bir özel yerel ağ adresi kullanılarak kimlik doğrulamalı bir oturum için yerel bir QR kodu üretir; adres hiçbir üçüncü taraf hizmete gönderilmez.
 
 ## Ağ Portları ve Güvenlik Modeli
@@ -176,11 +193,12 @@ Kontrol paneli Go servisine tamamen gömülüdür ve şunları içerir:
 | `8080` | `0.0.0.0` | HTTPS + WSS | Kimlik doğrulamalı kontrol paneli, API'ler ve canlı WebSocket akışı |
 | `8081` | `127.0.0.1` | HTTP | Yalnızca yerel geri döngü aracı metrikleri ve güvenlik olayı alımı |
 | `9090` | `127.0.0.1` | HTTP | Yalnızca yerel geri döngü token korumalı aracı kontrolü ve kara liste senkronizasyonu |
+| `9101+` | `127.0.0.1` | HTTP | Yalnızca yerel geri döngü eklenti aksiyon uç noktaları (`control_url`), eklenti başına bir port |
 
 - Kontrol paneli oturumları HttpOnly, SameSite=Strict, Secure çerezleri kullanır.
 - Kontrol komutları Go servisi üzerinden iletilir ve her iki süreçte de aynı 64 karakterli `SENTINEL_AGENT_TOKEN` değerini gerektirir.
 - Token uyuşmazlığı Go API'sinden HTTP 502 ve aracıdan HTTP 401 döndürür; korumalı süreç reddi HTTP 403 döndürür.
-- Metrik ve güvenlik olayı uç noktaları geri döngü (loopback) dışı istekleri reddeder.
+- Metrik, güvenlik olayı ve eklenti API'si uç noktaları geri döngü (loopback) dışı istekleri reddeder; eklenti kaydı, veri, kalp atışı, uyarı ve aksiyon proxy'si ayrıca ortak aracı token'ını gerektirir.
 - Oluşturulan CA yalnızca geçerli Windows kullanıcısı için güvenilirdir. Diğer cihazlar `%LOCALAPPDATA%\KasaLocalCA\root.cer` dosyasını içe aktarmalıdır. Port 8080'i Windows Güvenlik Duvarı ile kısıtlayın ve asla genel internete açmayın.
 
 ## Gereksinimler
@@ -204,6 +222,7 @@ go vet ./...
 go build ./cmd/monitor
 go build -o ..\SentinelLauncher.exe ./cmd/launcher
 Copy-Item ..\SentinelLauncher.exe ..\SentinelSetup.exe
+go build -o ..\plugins\sample-plugin.exe ./cmd/sample-plugin
 ```
 
 `go-service/internal/httpapi/web/` altındaki gömülü kontrol paneli varlıklarını düzenledikten sonra, `go:embed` paketinin güncellenmesi için `monitor.exe` dosyasını yeniden derleyin.
@@ -225,14 +244,17 @@ Visual Studio çoklu yapılandırma (multi-config) üreteçlerinde yapılandırm
 - Üretece bağlı olarak `cpp-agent/build/bin/cpp-agent.exe` veya `cpp-agent/build/cpp-agent.exe`: C++ uç nokta aracısı.
 - `SentinelLauncher.exe`: taşınabilir başlatıcı ve hazırlayıcı.
 - `SentinelSetup.exe`: isteğe bağlı Program Files kurulum istemine sahip kurulum markalı başlatıcı kopyası.
+- `plugins/sample-plugin.exe`: mantıksal sürücü sağlığını bildiren isteğe bağlı referans eklenti (başlatıcı çalıştırdığında sekme görünür).
 
 ### Depo Düzeni
 
 | Yol | Açıklama |
 |---|---|
-| `go-service/` | Go servisi, gömülü kontrol paneli, başlatıcı ve testler |
+| `go-service/` | Go servisi, gömülü kontrol paneli, başlatıcı, örnek eklenti ve testler |
 | `cpp-agent/` | C++17 aracısı, Aktif Savunma modülleri ve CMake yapılandırması |
 | `contracts/metrics.schema.json` | Metrikler, olaylar, kontrol komutları ve kara liste senkronizasyonu için temel JSON sözleşmesi |
+| `contracts/plugin.schema.json` | Eklenti kaydı, veri, kalp atışı, uyarı ve aksiyonlar için temel JSON sözleşmesi |
+| `plugins/` | Başlatıcının keşfettiği isteğe bağlı eklenti çalıştırılabilir dosyaları (`*.exe`) |
 | `sertificate/` | Uyumluluk için tutulan eski sertifika araçları; yerel başlatıcı tarafından kullanılmaz |
 
 Ayrıntılı servis yapılandırması, API uç noktaları ve WebSocket mesaj sözleşmeleri [`go-service/README.md`](go-service/README.md) dosyasında belgelenmiştir.
@@ -243,5 +265,6 @@ Ayrıntılı servis yapılandırması, API uç noktaları ve WebSocket mesaj sö
 - **Kısa ömürlü süreçler**: sorgulama aralıkları arasında başlayıp sonlanan süreçler anlık görüntülerde görünmeyebilir.
 - **Sıcaklık erişilebilirliği**: uyumlu ACPI termal bölgesi olmayan sanal makineler ve masaüstü sistemler `null`/`N/A` bildirir.
 - **Yönetici gereksinimi**: Kernel ETW ağ muhasebesi, WFP uygulaması ve süreç askıya alma/sonlandırma yükseltilmiş bir aracı gerektirir.
-- **Port çakışmaları**: 8080 veya 9090 portları zaten kullanımdaysa başlatıcı çalışmayı reddeder; önce mevcut servis veya aracı süreçlerini durdurun.
+- **Port çakışmaları**: 8080 veya 9090 portları zaten kullanımdaysa başlatıcı çalışmayı reddeder; önce mevcut servis veya aracı süreçlerini durdurun. Eklenti portları 9101 ve üzerindeki ilk boş porttan başlayarak dinamik olarak atanır.
+- **Eklenti yaşam döngüsü**: monitor çalışırken çöken eklentiler otomatik yeniden başlatılmaz; 30 saniye kalp atışı gelmezse başlatıcı bunları `offline` olarak bildirir ve bir sonraki başlatmada yeniden dener. Başlatıcı konsol penceresini aniden kapatmak eklentileri çalışır bırakabilir; temiz kapanış için `Ctrl+C` kullanın veya monitor sürecini normal şekilde durdurun.
 - **Sertifika değişiklikleri**: yerel CA dosyaları kaldırılır veya yeniden oluşturulursa, tüm yerel ağ istemci cihazlarında `root.cer` dosyasını yeniden içe aktarın.

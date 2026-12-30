@@ -21,11 +21,13 @@ go test ./...
 go build ./cmd/monitor
 ```
 
-Build the native one-click launcher and optional setup executable:
+Build the native one-click launcher and optional setup executable, plus the
+reference plugin:
 
 ```powershell
 go build -o ..\SentinelLauncher.exe ./cmd/launcher
 Copy-Item ..\SentinelLauncher.exe ..\SentinelSetup.exe
+go build -o ..\plugins\sample-plugin.exe ./cmd/sample-plugin
 ```
 
 From the repository root, run `.\SentinelLauncher.exe` (or `.\SentinelSetup.exe`
@@ -38,6 +40,17 @@ Windows `HIGH` priority class (agent elevated through UAC), waits for
 `https://localhost:8080/healthz`, and opens the dashboard. Certificates, the
 SQLite database, and `monitor.log` are kept under `%LOCALAPPDATA%\SentinelEDR`.
 Pass `--configure` to replace the saved credentials and token.
+
+After the health check passes, the launcher scans the top-level `plugins/`
+folder next to itself (or next to the installed `monitor.exe`) for `.exe` files.
+Each plugin is hashed with SHA-256, added to the SQLite execution whitelist, and
+started hidden with `SENTINEL_CORE_URL=http://127.0.0.1:8081`,
+`SENTINEL_AGENT_TOKEN`, and `SENTINEL_PLUGIN_PORT` (the first free loopback port
+at or above 9101). Plugin stdout/stderr is appended to
+`%LOCALAPPDATA%\SentinelEDR\plugin-<name>.log`. The launcher stays in the
+foreground as a supervisor; when the monitor exits or `Ctrl+C` is pressed, all
+plugin processes are terminated. The installed copy also copies the source
+`plugins/` folder during installation.
 
 For manual development, `.\starter.ps1` is still available. It loads the token
 from the Windows user environment and uses `sertificate` for HTTPS setup. Both
@@ -61,12 +74,12 @@ must separately trust `%LOCALAPPDATA%\KasaLocalCA\root.cer`. Set both
 skip Python setup and use a custom certificate pair. The native launcher manages
 its own certificates automatically. The login cookie is always marked `Secure`.
 
-The dashboard is available in English. After signing in, use **Phone QR** to
-select a private LAN address and display a locally generated QR code for the
-HTTPS dashboard. The QR endpoints require an authenticated session; no
-third-party QR service receives the LAN address. A phone must be on the same
-network and trust `%LOCALAPPDATA%\KasaLocalCA\root.cer` to avoid a certificate
-warning.
+The dashboard is available in English and Turkish (toggle with the EN/TR button).
+After signing in, use **Phone QR** to select a private LAN address and display a
+locally generated QR code for the HTTPS dashboard; the QR endpoints require an
+authenticated session; no third-party QR service receives the LAN address. A
+phone must be on the same network and trust `%LOCALAPPDATA%\KasaLocalCA\root.cer`
+to avoid a certificate warning.
 
 The C++ agent sends metrics over HTTP to a separate loopback-only listener at
 `127.0.0.1:8081`; it is not exposed on the LAN and is not affected by dashboard
@@ -115,6 +128,37 @@ port 8080 to the public internet.
 - `GET /api/history` requires a session cookie and returns `summaries` and
   `alerts`. Optional filters: `pid`, `app_name`, RFC3339 `from`/`to`, and
   `limit` (1-1000).
+- `POST /api/plugins/register` is a loopback-only plugin endpoint (available on
+  both the agent listener at `127.0.0.1:8081` and the dashboard listener). It
+  requires `X-Sentinel-Token` (or `X-Agent-Token`) matching
+  `SENTINEL_AGENT_TOKEN` and a body matching `../contracts/plugin.schema.json`
+  (plugin `id`, `name`, `version`, loopback `control_url`, and declarative
+  `ui` with `tab_title`, optional `icon`, `cards`, searchable/filterable
+  `table`, and `actions`). It returns the current plugin state with HTTP 201.
+- `POST /api/plugins/heartbeat` (`{"plugin_id":"..."}`) refreshes plugin
+  liveness and marks it `online`. Plugins without a heartbeat for 30 seconds
+  become `offline` and a `plugin_update` WebSocket message is broadcast.
+- `POST /api/plugins/data` accepts `{"plugin_id","timestamp","cards","rows"}`.
+  `timestamp` is RFC3339; card IDs and row column keys must be declared in the
+  registration UI. Latest data is included in plugin state with HTTP 202.
+- `POST /api/plugins/alert` accepts `{"plugin_id","severity","title",
+  "description","target","metadata"}`. The alert is persisted (`Rule` is
+  `PLUGIN:<id>`), queued for the agent at `127.0.0.1:9090/alert`, and broadcast
+  as `plugin_alert` over WebSocket with HTTP 202.
+- `GET /api/ui/plugins` requires a session and returns `{"plugins":[PluginState]}`
+  with UI schema, status, last-seen time, latest cards, and rows.
+- `POST /api/ui/plugins/{plugin_id}/action/{action_id}` requires a session,
+  verifies the action is declared in the plugin UI, and proxies the action to
+  `{control_url}/action/{action_id}` with `X-Sentinel-Token` and a 10-second
+  timeout. The response is `{"status":"ok","plugin_id","action_id","result"}`.
+  Non-2xx plugin responses yield HTTP 502; undeclared actions yield HTTP 400.
+- `GET /ws` additionally sends each registered plugin's state as
+  `plugin_update` on connect and broadcasts `plugin_update` and `plugin_alert`
+  messages as plugin state or alerts change.
+- Plugin endpoints reject non-loopback requests with HTTP 403, missing/invalid
+  tokens with HTTP 401, and report HTTP 503 when `SENTINEL_AGENT_TOKEN` is not
+  configured. `control_url` must use `http` on `127.0.0.1`, `localhost`, or
+  `::1` with an explicit port and no path, query, fragment, or credentials.
 
 The usage-history and security-alert screens can hide displayed entries in the
 current browser; these controls do not delete database rows. History rows are
@@ -156,6 +200,10 @@ reported by `GET /api/capabilities`.
 - `SENTINEL_AGENT_TOKEN` (optional 64-character hexadecimal token; set the
   same value for Go and C++ to enable process termination)
 - Local C++ metrics listener (fixed at `127.0.0.1:8081`)
+- Launcher-provided plugin variables: `SENTINEL_CORE_URL` (default
+  `http://127.0.0.1:8081` for the sample plugin), `SENTINEL_AGENT_TOKEN`
+  (required by the sample plugin), `SENTINEL_PLUGIN_PORT` (default `9101` in
+  the sample plugin)
 - `MONITOR_CPU_THRESHOLD` (default `85`)
 - `MONITOR_UPLOAD_THRESHOLD_BYTES` (default `5242880`, bytes per sample)
 - `MONITOR_ALERT_COOLDOWN` (default `60s`)

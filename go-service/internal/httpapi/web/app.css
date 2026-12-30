@@ -370,6 +370,23 @@ button { color: inherit; }
 .connect-qr-wrap img { display: block; width: min(100%, 250px); aspect-ratio: 1; image-rendering: pixelated; }
 .connect-note { margin: 12px 0 0; color: #c2a979; font-size: 11px; line-height: 1.5; }
 
+.nav-section .nav-caption { margin-top: 30px; }
+.plugin-nav-dot { margin-left: auto; width: 6px; height: 6px; flex-basis: 6px; }
+.plugin-heading-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.plugin-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.plugin-actions .button { min-height: 36px; padding: 0 13px; font-size: 12px; }
+.plugin-heading-controls .updated-label { min-height: 36px; }
+.plugin-cards { margin-bottom: 16px; }
+.plugin-table-heading { align-items: center; }
+.plugin-table-controls { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.plugin-filter { flex: 0 1 auto; min-width: 150px; }
+.plugin-filter-row { display: flex; gap: 6px; }
+.plugin-filter select { height: 38px; min-width: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; outline: none; background: #0c131a; color: var(--text); font-size: 12px; }
+.plugin-filter select:focus { border-color: rgba(94, 234, 212, .62); box-shadow: 0 0 0 3px rgba(94, 234, 212, .1); }
+.plugin-table td { padding-top: 6px; padding-bottom: 6px; }
+.plugin-empty { min-height: 220px; }
+.plugin-empty .empty-icon { color: #7890ad; font-size: 26px; }
+
 @media (max-width: 1380px) {
   .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -388,7 +405,13 @@ button { color: inherit; }
 @media (max-width: 760px) {
   .sidebar { position: sticky; top: 0; width: 100%; height: auto; flex-direction: row; align-items: center; gap: 12px; padding: 9px 12px; border-right: 0; border-bottom: 1px solid var(--border); }
   .sidebar > .brand, .sidebar > .nav-caption, .sidebar-bottom { display: none; }
-  .main-nav { display: flex; flex: 1; justify-content: flex-end; gap: 3px; }
+  .sidebar > .nav-section { display: contents; }
+  .nav-section .nav-caption { display: none; }
+  .main-nav, #pluginNav { display: flex; flex: 1; justify-content: flex-end; gap: 3px; }
+  .plugin-nav-dot { display: none; }
+  .plugin-heading-controls { justify-content: flex-start; }
+  .plugin-table-heading { align-items: flex-start; flex-direction: column; }
+  .plugin-table-controls { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
   .nav-item { min-height: 36px; gap: 6px; padding: 0 9px; font-size: 11px; }
   .nav-icon { width: auto; font-size: 14px; }
   .nav-count { min-width: 17px; height: 17px; font-size: 9px; }

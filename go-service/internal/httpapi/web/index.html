@@ -56,6 +56,10 @@
           <span id="defenseNavCount" class="nav-count" hidden>0</span>
         </button>
       </nav>
+      <div id="pluginNavSection" class="nav-section" hidden>
+        <p class="nav-caption" data-i18n="plugins">PLUGINS</p>
+        <nav id="pluginNav" class="main-nav" aria-label="Plugins" data-i18n-aria-label="pluginsNavigation"></nav>
+      </div>
       <div class="sidebar-bottom">
         <div class="agent-card">
           <span class="agent-icon" aria-hidden="true">⌘</span>
@@ -290,6 +294,34 @@
               <div id="emptyZeroTrustDecisions" class="empty-state"><span class="empty-icon">✓</span><strong data-i18n="noDecisions">No execution decisions</strong><span data-i18n="noDecisionsHint">Allow and deny decisions appear here.</span></div>
             </section>
           </div>
+        </section>
+
+        <section id="pluginPanel" class="view-panel" hidden>
+          <div class="page-heading">
+            <div><p class="eyebrow" data-i18n="pluginOverview">MODULAR EXTENSIONS</p><h1 id="pluginTitle">—</h1><p class="muted" id="pluginSubtitle"></p></div>
+            <div class="plugin-heading-controls">
+              <div id="pluginActions" class="plugin-actions"></div>
+              <div class="updated-label"><span id="pluginStatusDot" class="status-dot status-dot-muted"></span><span id="pluginStatusText">—</span></div>
+            </div>
+          </div>
+          <div id="pluginCards" class="metrics-grid plugin-cards"></div>
+          <section id="pluginTablePanel" class="panel process-panel" hidden>
+            <div class="panel-heading process-heading plugin-table-heading">
+              <div><h2 id="pluginTableTitle"></h2><p class="muted" id="pluginTableSummary"></p></div>
+              <div class="plugin-table-controls">
+                <label class="search-box" id="pluginSearchWrap" hidden><span aria-hidden="true">⌕</span><input id="pluginSearch" type="search" autocomplete="off"></label>
+                <label class="filter-field plugin-filter" id="pluginFilterWrap" hidden><span data-i18n="pluginFilterLabel">Filter</span><span class="plugin-filter-row"><select id="pluginFilterColumn" aria-label="Filter column" hidden></select><select id="pluginFilter" aria-label="Filter value"></select></span></label>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table plugin-table">
+                <thead><tr id="pluginTableHead"></tr></thead>
+                <tbody id="pluginTableRows"></tbody>
+              </table>
+              <div id="emptyPluginTable" class="empty-state" hidden><span class="empty-icon">◇</span><strong></strong><span></span></div>
+            </div>
+          </section>
+          <div id="emptyPlugin" class="panel empty-state plugin-empty" hidden><span class="empty-icon">◇</span><strong data-i18n="pluginNotFound">This plugin is no longer available</strong><span data-i18n="pluginNotFoundHint">The plugin may have been removed from the plugins folder.</span></div>
         </section>
       </div>
       <footer class="page-footer"><span>Sentinel Monitor</span><span><span data-i18n="localSecurityView">Local security overview</span> <i class="status-dot"></i></span></footer>

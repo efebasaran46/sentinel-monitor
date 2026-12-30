@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -160,6 +161,24 @@ func run(reader *bufio.Reader) error {
 		return fmt.Errorf("%w; see %s", err, monitorLogPath)
 	}
 
+	pluginsDir := filepath.Join(exeDir, "plugins")
+	databasePath := filepath.Join(dataDir, "monitor.db")
+	programs, err := collectPluginPrograms(pluginsDir)
+	if err != nil {
+		fmt.Printf("Warning: could not scan plugins: %v\n", err)
+	}
+	if len(programs) > 0 {
+		if err := assignPluginPorts(programs, firstPluginPort, func(port int) bool {
+			return isPortAvailable("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+		}); err != nil {
+			fmt.Printf("Warning: could not allocate plugin ports: %v\n", err)
+			programs = nil
+		} else if err := whitelistPluginPrograms(databasePath, programs); err != nil {
+			fmt.Printf("Warning: could not whitelist plugins: %v\n", err)
+		}
+	}
+	plugins := startPluginPrograms(programs, dataDir, "http://127.0.0.1:8081", cfg.AgentToken)
+
 	if err := openBrowser("https://localhost:8080"); err != nil {
 		fmt.Printf("Warning: could not open the browser automatically: %v\n", err)
 	}
@@ -167,7 +186,27 @@ func run(reader *bufio.Reader) error {
 	fmt.Printf("Dashboard: https://localhost:8080\n")
 	fmt.Printf("Username: %s\n", cfg.Username)
 	fmt.Printf("Monitor log: %s\n", monitorLogPath)
-	return nil
+	if len(programs) > 0 {
+		fmt.Printf("Plugins: %d started from %s\n", len(plugins), pluginsDir)
+	}
+	fmt.Println("Press Ctrl+C to stop Sentinel Monitor.")
+
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	select {
+	case err := <-waitCh:
+		stopPlugins(plugins)
+		if err != nil {
+			return fmt.Errorf("monitor stopped: %w", err)
+		}
+		return nil
+	case <-signals:
+		stopPlugins(plugins)
+		_ = monitorCmd.Process.Kill()
+		<-waitCh
+		return nil
+	}
 }
 
 func localDataDir() (string, error) {
@@ -317,6 +356,17 @@ func installFiles(monitorPath, agentPath, installDir string) (bool, error) {
 	if !samePath(agentPath, agentTarget) {
 		if err := copyFile(agentPath, agentTarget); err != nil {
 			return false, fmt.Errorf("copy agent: %w", err)
+		}
+	}
+	targetPlugins := filepath.Join(installDir, "plugins")
+	launcherPlugins := filepath.Join(filepath.Dir(self), "plugins")
+	if err := copyPluginDirectory(launcherPlugins, targetPlugins); err != nil {
+		return false, fmt.Errorf("copy plugins: %w", err)
+	}
+	monitorPlugins := filepath.Join(filepath.Dir(monitorPath), "plugins")
+	if !samePath(monitorPlugins, launcherPlugins) {
+		if err := copyPluginDirectory(monitorPlugins, targetPlugins); err != nil {
+			return false, fmt.Errorf("copy plugins: %w", err)
 		}
 	}
 	if err := createDesktopShortcut(launcherPath, installDir); err != nil {

@@ -129,6 +129,20 @@
       decisionAllowed: "ALLOWED", decisionDenied: "DENIED", noneLabel: "None",
       resumeAction: "Resume", terminateAction: "Terminate", whitelistAction: "Whitelist",
       allowAction: "Allow", denyAction: "Deny", unknownEvent: "Security event",
+      plugins: "PLUGINS", pluginsNavigation: "Plugins", pluginOverview: "MODULAR EXTENSIONS",
+      pluginWorkspace: "Plugin", pluginStatusOnline: "Online", pluginStatusOffline: "Offline",
+      pluginFilterLabel: "Filter", pluginFilterColumn: "Filter column", pluginFilterValue: "Filter value",
+      pluginAllFilter: "All", pluginSearchPlaceholder: "Search plugin records…",
+      pluginTableSummary: "{shown} of {total} records", pluginNoTableData: "No data yet",
+      pluginNoTableDataHint: "The plugin has not reported table data yet.",
+      pluginNoTableMatches: "No matching records", pluginTryFilter: "Try another search or filter.",
+      pluginNotFound: "This plugin is no longer available",
+      pluginNotFoundHint: "The plugin may have been removed from the plugins folder.",
+      pluginActionRunning: "Working…", pluginActionSuccess: "{plugin}: {action} completed.",
+      pluginActionFailure: "{plugin}: action failed: {error}", pluginActionResult: "{plugin}: {message}",
+      pluginAlertToast: "{plugin}: {title}", pluginUpdatedAt: "Updated {time}",
+      pluginNoData: "Waiting for plugin data", pluginBooleanYes: "Yes", pluginBooleanNo: "No",
+      pluginLoadFailure: "Could not load plugins.",
     },
     tr: {
       securityCenter: "SİSTEM GÜVENLİK MERKEZİ", welcomeBack: "Tekrar hoş geldiniz",
@@ -240,6 +254,20 @@
       decisionAllowed: "İZİN VERİLDİ", decisionDenied: "REDDEDİLDİ", noneLabel: "Yok",
       resumeAction: "Devam ettirme", terminateAction: "Sonlandırma", whitelistAction: "Beyaz liste",
       allowAction: "İzin verme", denyAction: "Reddetme", unknownEvent: "Güvenlik olayı",
+      plugins: "EKLENTİLER", pluginsNavigation: "Eklentiler", pluginOverview: "MODÜLER EKLENTİLER",
+      pluginWorkspace: "Eklenti", pluginStatusOnline: "Çevrimiçi", pluginStatusOffline: "Çevrimdışı",
+      pluginFilterLabel: "Filtre", pluginFilterColumn: "Filtre sütunu", pluginFilterValue: "Filtre değeri",
+      pluginAllFilter: "Tümü", pluginSearchPlaceholder: "Eklenti kayıtlarında ara…",
+      pluginTableSummary: "{total} kayıttan {shown} tanesi", pluginNoTableData: "Henüz veri yok",
+      pluginNoTableDataHint: "Eklenti henüz tablo verisi bildirmedi.",
+      pluginNoTableMatches: "Eşleşen kayıt yok", pluginTryFilter: "Başka bir arama veya filtre deneyin.",
+      pluginNotFound: "Bu eklenti artık kullanılamıyor",
+      pluginNotFoundHint: "Eklenti plugins klasöründen kaldırılmış olabilir.",
+      pluginActionRunning: "Çalışıyor…", pluginActionSuccess: "{plugin}: {action} tamamlandı.",
+      pluginActionFailure: "{plugin}: işlem başarısız: {error}", pluginActionResult: "{plugin}: {message}",
+      pluginAlertToast: "{plugin}: {title}", pluginUpdatedAt: "Güncellendi {time}",
+      pluginNoData: "Eklenti verisi bekleniyor", pluginBooleanYes: "Evet", pluginBooleanNo: "Hayır",
+      pluginLoadFailure: "Eklentiler yüklenemedi.",
     },
   };
   const chartHistory = { cpu: [], down: [], up: [] };
@@ -267,6 +295,10 @@
   let expandedIpKey = null;
   let expandedIpSignature = "";
   let defenseLoaded = false;
+  let pluginStates = [];
+  let currentPluginId = null;
+  const pluginViewStates = new Map();
+  const pluginActionsInFlight = new Set();
 
   const loginView = $("#loginView");
   const appView = $("#appView");
@@ -325,7 +357,7 @@
     document.querySelectorAll("[data-lang-option]").forEach((element) => {
       element.classList.toggle("active", element.dataset.langOption === currentLanguage);
     });
-    $("#pageTitle").textContent = t(viewTitleKey(currentView));
+    renderPageTitle();
     $("#connectionText").textContent = t(connectionStatusKey);
     $("#agentStatusText").textContent = t(agentStatusKey);
     if (ipPopover) ipPopover.setAttribute("aria-label", t("ipConnections"));
@@ -337,11 +369,13 @@
         link.title = t("rdapPrivacy");
       });
     }
+    renderPluginNav();
     if (!appView.hidden) {
       renderLive();
       renderHistory(latestSummaries);
       renderAlerts(latestAlerts);
       renderDefense();
+      renderPluginView();
     }
   }
 
@@ -350,6 +384,340 @@
     if (view === "alerts") return "securityAlerts";
     if (view === "defense") return "defenseTitle";
     return "liveMonitoring";
+  }
+
+  function renderPageTitle() {
+    const pluginId = currentView.startsWith("plugin:") ? currentView.slice("plugin:".length) : "";
+    if (pluginId) {
+      const plugin = pluginById(pluginId);
+      $("#pageTitle").textContent = plugin
+        ? localized(plugin.ui && plugin.ui.tab_title) || plugin.name || pluginId
+        : t("pluginWorkspace");
+      return;
+    }
+    $("#pageTitle").textContent = t(viewTitleKey(currentView));
+  }
+
+  function localized(value) {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "string") return value;
+    if (typeof value === "object") {
+      const primary = currentLanguage === "tr" ? value.tr : value.en;
+      const fallback = currentLanguage === "tr" ? value.en : value.tr;
+      return String(primary || fallback || "");
+    }
+    return String(value);
+  }
+
+  function pluginById(pluginId) {
+    return pluginStates.find((plugin) => plugin && plugin.id === pluginId) || null;
+  }
+
+  function pluginViewState(pluginId) {
+    let state = pluginViewStates.get(pluginId);
+    if (!state) {
+      state = { search: "", filterKey: "", filterValue: "" };
+      pluginViewStates.set(pluginId, state);
+    }
+    return state;
+  }
+
+  function formatPluginCell(value) {
+    if (value === null || value === undefined || value === "") return "—";
+    if (typeof value === "number") return prettyNumber(value, 2);
+    if (typeof value === "boolean") return value ? t("pluginBooleanYes") : t("pluginBooleanNo");
+    if (typeof value === "object") return JSON.stringify(value);
+    return String(value);
+  }
+
+  function formatPluginCard(value, unit) {
+    if (value === null || value === undefined || value === "") return "—";
+    if (typeof value === "number") {
+      const formatted = prettyNumber(value, 2);
+      return unit ? `${formatted}${unit}` : formatted;
+    }
+    if (typeof value === "boolean") return value ? t("pluginBooleanYes") : t("pluginBooleanNo");
+    if (typeof value === "object") return JSON.stringify(value);
+    return String(value);
+  }
+
+  function formatPluginTime(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(locale());
+  }
+
+  function renderPluginNav() {
+    const section = $("#pluginNavSection");
+    const nav = $("#pluginNav");
+    const sorted = [...pluginStates].filter((plugin) => plugin && plugin.id).sort((left, right) =>
+      String(localized(left.ui && left.ui.tab_title) || left.name || left.id)
+        .localeCompare(String(localized(right.ui && right.ui.tab_title) || right.name || right.id)));
+    section.hidden = sorted.length === 0;
+    nav.replaceChildren();
+    for (const plugin of sorted) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nav-item";
+      button.dataset.view = `plugin:${plugin.id}`;
+      button.classList.toggle("active", currentView === `plugin:${plugin.id}`);
+      const icon = document.createElement("span");
+      icon.className = "nav-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = (plugin.ui && plugin.ui.icon) || "◆";
+      const label = document.createElement("span");
+      label.textContent = localized(plugin.ui && plugin.ui.tab_title) || plugin.name || plugin.id;
+      const dot = document.createElement("span");
+      dot.className = `status-dot plugin-nav-dot${plugin.status === "online" ? "" : " status-dot-muted"}`;
+      button.append(icon, label, dot);
+      nav.append(button);
+    }
+  }
+
+  async function loadPlugins() {
+    const result = await requestJSON("/api/ui/plugins");
+    pluginStates = result && Array.isArray(result.plugins) ? result.plugins : [];
+    renderPluginNav();
+    renderPluginView();
+  }
+
+  function upsertPluginState(plugin) {
+    if (!plugin || typeof plugin.id !== "string" || !plugin.id) return;
+    const index = pluginStates.findIndex((entry) => entry && entry.id === plugin.id);
+    if (index === -1) pluginStates = [...pluginStates, plugin];
+    else pluginStates = pluginStates.map((entry, position) => position === index ? plugin : entry);
+    renderPluginNav();
+    if (currentView === `plugin:${plugin.id}`) renderPluginView();
+  }
+
+  function renderPluginView() {
+    if (!currentView.startsWith("plugin:") || appView.hidden) return;
+    const pluginId = currentView.slice("plugin:".length);
+    currentPluginId = pluginId;
+    const plugin = pluginById(pluginId);
+    const emptyState = $("#emptyPlugin");
+    if (!plugin) {
+      $("#pluginTitle").textContent = t("pluginWorkspace");
+      $("#pluginSubtitle").textContent = "";
+      $("#pluginActions").replaceChildren();
+      $("#pluginCards").replaceChildren();
+      $("#pluginCards").hidden = true;
+      $("#pluginTablePanel").hidden = true;
+      $("#pluginStatusDot").className = "status-dot status-dot-muted";
+      $("#pluginStatusText").textContent = t("pluginStatusOffline");
+      emptyState.hidden = false;
+      return;
+    }
+    emptyState.hidden = true;
+    const ui = plugin.ui || {};
+    $("#pluginTitle").textContent = localized(ui.tab_title) || plugin.name || plugin.id;
+    $("#pluginSubtitle").textContent = [plugin.name, plugin.version ? `v${plugin.version}` : ""]
+      .filter(Boolean).join(" · ");
+    const online = plugin.status === "online";
+    $("#pluginStatusDot").className = `status-dot${online ? "" : " status-dot-muted"}`;
+    const stamp = formatPluginTime(plugin.timestamp || plugin.last_seen);
+    $("#pluginStatusText").textContent = online
+      ? (stamp ? t("pluginUpdatedAt", { time: stamp }) : t("pluginStatusOnline"))
+      : t("pluginStatusOffline");
+    renderPluginCards(plugin, ui);
+    renderPluginActions(plugin, ui);
+    renderPluginTable(plugin, ui);
+  }
+
+  function renderPluginCards(plugin, ui) {
+    const container = $("#pluginCards");
+    container.replaceChildren();
+    const cards = Array.isArray(ui.cards) ? ui.cards : [];
+    container.hidden = cards.length === 0;
+    const values = plugin.cards && typeof plugin.cards === "object" ? plugin.cards : {};
+    for (const card of cards) {
+      const article = document.createElement("article");
+      article.className = "metric-card";
+      const top = document.createElement("div");
+      top.className = "metric-top";
+      const icon = document.createElement("span");
+      icon.className = "metric-icon icon-memory";
+      icon.textContent = card.icon || "◇";
+      const label = document.createElement("span");
+      label.className = "metric-label";
+      label.textContent = localized(card.label) || card.id;
+      top.append(icon, label);
+      if (card.unit) {
+        const unit = document.createElement("span");
+        unit.className = "metric-unit";
+        unit.textContent = card.unit;
+        top.append(unit);
+      }
+      const valueRow = document.createElement("div");
+      valueRow.className = "metric-value";
+      const strong = document.createElement("strong");
+      strong.textContent = formatPluginCard(values[card.id], card.unit);
+      valueRow.append(strong);
+      const foot = document.createElement("div");
+      foot.className = "metric-foot";
+      const note = document.createElement("span");
+      note.className = "metric-note";
+      note.textContent = localized(plugin.ui && plugin.ui.tab_title) || plugin.name || "";
+      const live = document.createElement("span");
+      live.className = "metric-live";
+      live.textContent = plugin.status === "online" ? t("live") : t("offline");
+      foot.append(note, live);
+      article.append(top, valueRow, foot);
+      container.append(article);
+    }
+  }
+
+  function renderPluginActions(plugin, ui) {
+    const container = $("#pluginActions");
+    container.replaceChildren();
+    const actions = Array.isArray(ui.actions) ? ui.actions : [];
+    for (const action of actions) {
+      const button = document.createElement("button");
+      const style = action.style === "primary" ? "button-primary"
+        : action.style === "danger" ? "defense-button-danger" : "button-secondary";
+      button.type = "button";
+      button.className = `button ${style}`;
+      button.dataset.pluginAction = action.id;
+      const key = `${plugin.id}:${action.id}`;
+      const running = pluginActionsInFlight.has(key);
+      button.disabled = running || plugin.status !== "online";
+      button.textContent = running ? t("pluginActionRunning") : localized(action.label) || action.id;
+      container.append(button);
+    }
+  }
+
+  function renderPluginTable(plugin, ui) {
+    const panel = $("#pluginTablePanel");
+    const table = ui.table;
+    if (!table || !Array.isArray(table.columns) || table.columns.length === 0) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const state = pluginViewState(plugin.id);
+    const rows = Array.isArray(plugin.rows) ? plugin.rows : [];
+    $("#pluginTableTitle").textContent = localized(table.title) || localized(ui.tab_title) || plugin.name || "";
+    const searchWrap = $("#pluginSearchWrap");
+    searchWrap.hidden = !table.searchable;
+    const searchInput = $("#pluginSearch");
+    if (document.activeElement !== searchInput) searchInput.value = state.search;
+    searchInput.placeholder = t("pluginSearchPlaceholder");
+    searchInput.setAttribute("aria-label", t("pluginSearchPlaceholder"));
+
+    const filters = (Array.isArray(table.filters) ? table.filters : [])
+      .filter((key) => table.columns.some((column) => column.key === key));
+    const filterWrap = $("#pluginFilterWrap");
+    const columnSelect = $("#pluginFilterColumn");
+    const valueSelect = $("#pluginFilter");
+    if (filters.length === 0) {
+      filterWrap.hidden = true;
+      $("#pluginFilterColumn").hidden = true;
+    } else {
+      filterWrap.hidden = false;
+      if (!filters.includes(state.filterKey)) {
+        state.filterKey = filters[0];
+        state.filterValue = "";
+      }
+      columnSelect.replaceChildren(...filters.map((key) => {
+        const column = table.columns.find((entry) => entry.key === key);
+        return new Option(localized(column.label) || key, key);
+      }));
+      columnSelect.value = state.filterKey;
+      columnSelect.hidden = filters.length === 1;
+      columnSelect.setAttribute("aria-label", t("pluginFilterColumn"));
+      valueSelect.setAttribute("aria-label", t("pluginFilterValue"));
+      const values = [];
+      const seen = new Set();
+      for (const row of rows) {
+        const value = formatPluginCell(row && row[state.filterKey]);
+        if (!seen.has(value)) {
+          seen.add(value);
+          values.push(value);
+        }
+      }
+      const signature = `${currentLanguage}::${state.filterKey}::${values.join("\u0001")}`;
+      if (valueSelect.dataset.signature !== signature) {
+        valueSelect.replaceChildren(new Option(t("pluginAllFilter"), ""),
+          ...values.map((value) => new Option(value, value)));
+        valueSelect.dataset.signature = signature;
+      }
+      if (!values.includes(state.filterValue)) state.filterValue = "";
+      valueSelect.value = state.filterValue;
+    }
+    if (filters.length === 0) state.filterKey = "";
+    renderPluginTableRows(plugin, table, rows);
+  }
+
+  function renderPluginTableRows(plugin, table, rows) {
+    const state = pluginViewState(plugin.id);
+    const columns = table.columns;
+    const head = $("#pluginTableHead");
+    head.replaceChildren(...columns.map((column) => {
+      const cell = document.createElement("th");
+      cell.textContent = localized(column.label) || column.key;
+      return cell;
+    }));
+    const query = state.search.trim().toLowerCase();
+    const visible = rows.filter((row) => {
+      if (!row || typeof row !== "object") return false;
+      if (state.filterKey && state.filterValue &&
+          formatPluginCell(row[state.filterKey]) !== state.filterValue) return false;
+      if (!query) return true;
+      return columns.some((column) =>
+        formatPluginCell(row[column.key]).toLowerCase().includes(query));
+    });
+    const body = $("#pluginTableRows");
+    body.replaceChildren(...visible.map((row) => {
+      const tr = document.createElement("tr");
+      for (const column of columns) {
+        const value = row[column.key];
+        const cell = document.createElement("td");
+        cell.textContent = formatPluginCell(value);
+        if (typeof value === "number") cell.classList.add("numeric-cell");
+        tr.append(cell);
+      }
+      return tr;
+    }));
+    $("#pluginTableSummary").textContent = t("pluginTableSummary", {
+      shown: visible.length,
+      total: rows.length,
+    });
+    const empty = $("#emptyPluginTable");
+    empty.hidden = visible.length !== 0;
+    empty.querySelector("strong").textContent = rows.length === 0
+      ? t("pluginNoTableData") : t("pluginNoTableMatches");
+    empty.querySelector("span:last-child").textContent = rows.length === 0
+      ? t("pluginNoTableDataHint") : t("pluginTryFilter");
+  }
+
+  async function performPluginAction(plugin, action) {
+    const key = `${plugin.id}:${action.id}`;
+    if (pluginActionsInFlight.has(key)) return;
+    const confirmText = localized(action.confirm);
+    if (confirmText && !window.confirm(confirmText)) return;
+    pluginActionsInFlight.add(key);
+    renderPluginView();
+    try {
+      const response = await requestJSON(
+        `/api/ui/plugins/${encodeURIComponent(plugin.id)}/action/${encodeURIComponent(action.id)}`,
+        { method: "POST" });
+      const pluginLabel = localized(plugin.ui && plugin.ui.tab_title) || plugin.name || plugin.id;
+      const actionLabel = localized(action.label) || action.id;
+      const result = response && response.result && typeof response.result === "object"
+        ? response.result : null;
+      const message = result && typeof result.message === "string" ? result.message
+        : typeof response?.result === "string" ? response.result : "";
+      showToast(message
+        ? t("pluginActionResult", { plugin: pluginLabel, message })
+        : t("pluginActionSuccess", { plugin: pluginLabel, action: actionLabel }));
+      if (action.id === "refresh" && currentPluginId === plugin.id) {
+        loadPlugins().catch(() => {});
+      }
+    } catch (error) {
+      showToast(t("pluginActionFailure", { error: error.message }));
+    } finally {
+      pluginActionsInFlight.delete(key);
+      renderPluginView();
+    }
   }
 
   async function openConnectDialog() {
@@ -493,6 +861,7 @@
     loadCapabilities().catch((error) => showToast(error.message));
     loadHistory().catch((error) => showToast(error.message));
     loadDefense().catch((error) => showToast(error.message));
+    loadPlugins().catch(() => showToast(t("pluginLoadFailure")));
   }
 
   async function requestJSON(url, options = {}) {
@@ -557,6 +926,10 @@
     }
     liveMetrics.clear();
     liveMetricLastSeen.clear();
+    pluginStates = [];
+    pluginViewStates.clear();
+    pluginActionsInFlight.clear();
+    renderPluginNav();
     showLogin();
   }
   $("#logoutButton").addEventListener("click", logout);
@@ -597,7 +970,11 @@
         return;
       }
       if (!message || typeof message !== "object") return;
-      if (message.type === "process_removed" && Number.isInteger(message.pid)) {
+      if (message.type === "plugin_update" && message.plugin) {
+        upsertPluginState(message.plugin);
+      } else if (message.type === "plugin_alert") {
+        handlePluginAlert(message);
+      } else if (message.type === "process_removed" && Number.isInteger(message.pid)) {
         liveMetrics.delete(message.pid);
         liveMetricLastSeen.delete(message.pid);
         if (currentView === "live") renderLive();
@@ -628,6 +1005,18 @@
         reconnectDelay = Math.min(reconnectDelay * 2, 30000);
       }
     });
+  }
+
+  function handlePluginAlert(message) {
+    const plugin = pluginById(message.plugin_id);
+    const pluginLabel = message.plugin_name ||
+      (plugin && (localized(plugin.ui && plugin.ui.tab_title) || plugin.name)) ||
+      message.plugin_id || t("pluginWorkspace");
+    showToast(t("pluginAlertToast", {
+      plugin: pluginLabel,
+      title: message.title || t("defaultAlertTitle"),
+    }));
+    if (currentView === "alerts" && !appView.hidden) loadHistory().catch(() => {});
   }
 
   async function loadCapabilities() {
@@ -1270,6 +1659,44 @@
   $("#refreshDefense").addEventListener("click", () => {
     loadDefense().catch((error) => showToast(error.message));
   });
+  $("#pluginNav").addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest("button[data-view]");
+    if (button) switchView(button.dataset.view);
+  });
+  $("#pluginActions").addEventListener("click", (event) => {
+    if (!(event.target instanceof Element) || !currentPluginId) return;
+    const button = event.target.closest("button[data-plugin-action]");
+    if (!button) return;
+    const plugin = pluginById(currentPluginId);
+    const action = plugin && plugin.ui && Array.isArray(plugin.ui.actions)
+      ? plugin.ui.actions.find((entry) => entry.id === button.dataset.pluginAction)
+      : null;
+    if (plugin && action) performPluginAction(plugin, action);
+  });
+  $("#pluginSearch").addEventListener("input", (event) => {
+    if (!currentPluginId) return;
+    pluginViewState(currentPluginId).search = event.target.value;
+    const plugin = pluginById(currentPluginId);
+    if (plugin && plugin.ui && plugin.ui.table) {
+      renderPluginTableRows(plugin, plugin.ui.table, Array.isArray(plugin.rows) ? plugin.rows : []);
+    }
+  });
+  $("#pluginFilter").addEventListener("change", (event) => {
+    if (!currentPluginId) return;
+    pluginViewState(currentPluginId).filterValue = event.target.value;
+    const plugin = pluginById(currentPluginId);
+    if (plugin && plugin.ui && plugin.ui.table) {
+      renderPluginTableRows(plugin, plugin.ui.table, Array.isArray(plugin.rows) ? plugin.rows : []);
+    }
+  });
+  $("#pluginFilterColumn").addEventListener("change", (event) => {
+    if (!currentPluginId) return;
+    const state = pluginViewState(currentPluginId);
+    state.filterKey = event.target.value;
+    state.filterValue = "";
+    renderPluginView();
+  });
 
   function switchView(view) {
     closeIpPopover();
@@ -1281,11 +1708,19 @@
     $("#historyPanel").hidden = view !== "history";
     $("#alertsPanel").hidden = view !== "alerts";
     $("#defensePanel").hidden = view !== "defense";
-    $("#pageTitle").textContent = t(viewTitleKey(view));
+    const pluginView = view.startsWith("plugin:");
+    $("#pluginPanel").hidden = !pluginView;
+    if (pluginView) currentPluginId = view.slice("plugin:".length);
+    renderPluginNav();
+    renderPageTitle();
     if (view === "history" || view === "alerts") loadHistory().catch((error) => showToast(error.message));
     if (view === "defense") {
       renderDefense();
       loadDefense().catch((error) => showToast(error.message));
+    }
+    if (pluginView) {
+      renderPluginView();
+      loadPlugins().catch(() => showToast(t("pluginLoadFailure")));
     }
   }
 
@@ -1891,6 +2326,11 @@
       loadDefense().catch(() => {});
     }
   }, 15000);
+  window.setInterval(() => {
+    if (currentView.startsWith("plugin:") && !appView.hidden) {
+      loadPlugins().catch(() => {});
+    }
+  }, 30000);
   window.setInterval(() => {
     $("#clock").textContent = new Date().toLocaleTimeString(locale());
   }, 1000);
