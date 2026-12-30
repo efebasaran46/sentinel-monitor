@@ -16,7 +16,14 @@ public:
     std::optional<double> ReadCelsius();
 
 private:
-    IWbemServices* services_{};
+    std::optional<double> ReadSensorNamespace(IWbemServices* services) const;
+    std::optional<double> ReadThermalZoneInformation() const;
+    std::optional<double> ReadAcpiThermalZones() const;
+
+    IWbemServices* acpiServices_{};
+    IWbemServices* cimv2Services_{};
+    IWbemServices* libreHardwareServices_{};
+    IWbemServices* openHardwareServices_{};
     bool comInitialized_{};
 };
 

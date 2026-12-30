@@ -10,7 +10,7 @@
   const liveMetricTTL = 3000;
   const dismissedAlertStorageKey = "supheli.dismissed-alerts.v1";
   const dismissedHistoryStorageKey = "supheli.dismissed-history.v1";
-  const languageStorageKey = "supheli.language.v1";
+  const languagePreferenceKey = "supheli.language.v1";
   const knownIpProviders = new Map([
     ["8.8.8.8", "googleDns"], ["8.8.4.4", "googleDns"],
     ["1.1.1.1", "cloudflare"], ["1.0.0.1", "cloudflare"],
@@ -277,7 +277,7 @@
 
   function readLanguage() {
     try {
-      const saved = window.localStorage.getItem(languageStorageKey);
+      const saved = window.localStorage.getItem(languagePreferenceKey);
       return saved === "tr" ? "tr" : "en";
     } catch (_) {
       return "en";
@@ -286,7 +286,7 @@
 
   function saveLanguage(lang) {
     try {
-      window.localStorage.setItem(languageStorageKey, lang);
+      window.localStorage.setItem(languagePreferenceKey, lang);
     } catch (_) {
       // Ignore storage errors and keep the in-memory language selection.
     }
@@ -670,8 +670,11 @@
     let up = 0;
     let diskRead = 0;
     let diskWrite = 0;
+    let processDiskRead = 0;
+    let processDiskWrite = 0;
     let disk = 0;
     let temperature = null;
+    let latestSystemMetric = null;
     const now = Date.now();
     for (const pid of liveMetrics.keys()) {
       if (now - (liveMetricLastSeen.get(pid) || 0) > liveMetricTTL) {
@@ -681,7 +684,7 @@
     }
     const metrics = Array.from(liveMetrics.values());
     if (metrics.length) {
-      const latestSystemMetric = metrics.reduce((latest, metric) =>
+      latestSystemMetric = metrics.reduce((latest, metric) =>
         !latest || Date.parse(metric.timestamp) > Date.parse(latest.timestamp) ? metric : latest, null);
       cpu = Number(latestSystemMetric.system_cpu_percent) || 0;
       ram = Number(latestSystemMetric.system_ram_mb) || 0;
@@ -694,8 +697,16 @@
     for (const metric of metrics) {
       down += Number(metric.bytes_recv) || 0;
       up += Number(metric.bytes_sent) || 0;
-      diskRead += Number(metric.disk_read_bytes_per_sec) || 0;
-      diskWrite += Number(metric.disk_write_bytes_per_sec) || 0;
+      processDiskRead += Number(metric.disk_read_bytes_per_sec) || 0;
+      processDiskWrite += Number(metric.disk_write_bytes_per_sec) || 0;
+    }
+    diskRead = processDiskRead;
+    diskWrite = processDiskWrite;
+    if (latestSystemMetric) {
+      const systemRead = Number(latestSystemMetric.system_disk_read_bytes_per_sec);
+      const systemWrite = Number(latestSystemMetric.system_disk_write_bytes_per_sec);
+      if (Number.isFinite(systemRead)) diskRead = systemRead;
+      if (Number.isFinite(systemWrite)) diskWrite = systemWrite;
     }
     return { cpu, ram, down, up, diskRead, diskWrite, disk, temperature, metrics };
   }

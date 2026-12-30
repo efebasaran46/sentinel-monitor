@@ -40,6 +40,8 @@ type ProcessMetrics struct {
 	SystemCPUPercent     float64          `json:"system_cpu_percent"`
 	SystemRAMMB          float64          `json:"system_ram_mb"`
 	SystemDiskPercent    float64          `json:"system_disk_percent"`
+	SystemDiskReadBPS    float64          `json:"system_disk_read_bytes_per_sec"`
+	SystemDiskWriteBPS   float64          `json:"system_disk_write_bytes_per_sec"`
 	CPUTemperatureC      *float64         `json:"cpu_temperature_c"`
 	RemoteIPs            []string         `json:"remote_ips"`
 	RemoteEndpoints      []RemoteEndpoint `json:"remote_endpoints"`

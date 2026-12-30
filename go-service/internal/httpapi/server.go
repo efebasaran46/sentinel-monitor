@@ -39,7 +39,8 @@ const (
 var metricFields = []string{
 	"timestamp", "pid", "app_name", "cpu_percent",
 	"ram_mb", "system_cpu_percent", "system_ram_mb",
-	"system_disk_percent", "cpu_temperature_c",
+	"system_disk_percent", "system_disk_read_bytes_per_sec",
+	"system_disk_write_bytes_per_sec", "cpu_temperature_c",
 	"remote_ips", "remote_endpoints", "bytes_sent", "bytes_recv",
 	"disk_read_bytes_per_sec", "disk_write_bytes_per_sec",
 }
@@ -347,6 +348,14 @@ func decodeMetrics(w http.ResponseWriter, r *http.Request) (contract.ProcessMetr
 		math.IsNaN(metrics.SystemDiskPercent) || math.IsInf(metrics.SystemDiskPercent, 0) {
 		return contract.ProcessMetrics{}, time.Time{}, errors.New("system_disk_percent must be a finite percentage between 0 and 100")
 	}
+	if metrics.SystemDiskReadBPS < 0 || math.IsNaN(metrics.SystemDiskReadBPS) ||
+		math.IsInf(metrics.SystemDiskReadBPS, 0) {
+		return contract.ProcessMetrics{}, time.Time{}, errors.New("system_disk_read_bytes_per_sec must be a finite non-negative number")
+	}
+	if metrics.SystemDiskWriteBPS < 0 || math.IsNaN(metrics.SystemDiskWriteBPS) ||
+		math.IsInf(metrics.SystemDiskWriteBPS, 0) {
+		return contract.ProcessMetrics{}, time.Time{}, errors.New("system_disk_write_bytes_per_sec must be a finite non-negative number")
+	}
 	if metrics.CPUTemperatureC != nil &&
 		(*metrics.CPUTemperatureC < -20 || *metrics.CPUTemperatureC > 150 ||
 			math.IsNaN(*metrics.CPUTemperatureC) || math.IsInf(*metrics.CPUTemperatureC, 0)) {
@@ -385,6 +394,10 @@ func fieldTarget(metrics *contract.ProcessMetrics, field string) any {
 		return &metrics.SystemRAMMB
 	case "system_disk_percent":
 		return &metrics.SystemDiskPercent
+	case "system_disk_read_bytes_per_sec":
+		return &metrics.SystemDiskReadBPS
+	case "system_disk_write_bytes_per_sec":
+		return &metrics.SystemDiskWriteBPS
 	case "cpu_temperature_c":
 		return &metrics.CPUTemperatureC
 	case "remote_ips":
@@ -397,8 +410,10 @@ func fieldTarget(metrics *contract.ProcessMetrics, field string) any {
 		return &metrics.BytesRecv
 	case "disk_read_bytes_per_sec":
 		return &metrics.DiskReadBytesPerSec
-	default:
+	case "disk_write_bytes_per_sec":
 		return &metrics.DiskWriteBytesPerSec
+	default:
+		return nil
 	}
 }
 

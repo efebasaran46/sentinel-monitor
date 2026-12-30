@@ -3,6 +3,7 @@
 #include "monitor/cpu_temperature.hpp"
 #include "monitor/metrics.hpp"
 #include "monitor/network_trace.hpp"
+#include "monitor/system_disk_io.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -30,6 +31,7 @@ private:
     std::uint64_t previousSystemTotalTime_{};
     bool havePreviousSystemTimes_{};
     CpuTemperatureReader temperatureReader_;
+    SystemDiskIoReader systemDiskIoReader_;
 };
 
 }  // namespace monitor

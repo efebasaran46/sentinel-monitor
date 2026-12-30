@@ -22,6 +22,8 @@ struct ProcessMetrics {
     double system_cpu_percent{};
     double system_ram_mb{};
     double system_disk_percent{};
+    double system_disk_read_bytes_per_sec{};
+    double system_disk_write_bytes_per_sec{};
     std::optional<double> cpu_temperature_c;
     std::vector<std::string> remote_ips;
     std::vector<RemoteEndpoint> remote_endpoints;

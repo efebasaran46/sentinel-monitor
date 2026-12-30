@@ -92,7 +92,7 @@ The native launcher performs all provisioning automatically:
 
 ## Telemetry and Metrics
 
-The agent sends one structured metrics object per process every second to the Go service on `127.0.0.1:8081/api/metrics`. The service validates every field against the strict 15-field contract before live distribution, alert evaluation, and per-minute aggregation.
+The agent sends one structured metrics object per process every second to the Go service on `127.0.0.1:8081/api/metrics`. The service validates every field against the strict 17-field contract before live distribution, alert evaluation, and per-minute aggregation.
 
 ### Live Process Telemetry
 
@@ -105,7 +105,8 @@ The agent sends one structured metrics object per process every second to the Go
 
 - **System CPU and memory**: aggregate CPU percentage and total physical memory in MiB.
 - **System disk usage**: `system_disk_percent` reports used capacity percentage on the Windows system drive.
-- **CPU temperature**: `cpu_temperature_c` reads ACPI thermal zones through WMI `MSAcpi_ThermalZoneTemperature` and reports the average Celsius reading. Systems without a compatible sensor report `null` in JSON and `N/A` in the dashboard; this does not affect other telemetry.
+- **System disk I/O**: `system_disk_read_bytes_per_sec` and `system_disk_write_bytes_per_sec` report total physical disk throughput from Windows PDH counters `\PhysicalDisk(_Total)\Disk Read Bytes/sec` and `\PhysicalDisk(_Total)\Disk Write Bytes/sec`.
+- **CPU temperature**: `cpu_temperature_c` prioritizes LibreHardwareMonitor/OpenHardwareMonitor WMI CPU sensors, then Windows thermal-zone performance counters (selecting the hottest active zone), and finally falls back to `MSAcpi_ThermalZoneTemperature`. Systems without a compatible sensor report `null` in JSON and `N/A` in the dashboard; this does not affect other telemetry.
 
 ### Persistence, History, and Export
 

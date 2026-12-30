@@ -21,6 +21,7 @@ add_executable(cpp-agent
     src/process_collector.cpp
     src/process_control.cpp
     src/process_guard.cpp
+    src/system_disk_io.cpp
 )
 target_include_directories(cpp-agent PRIVATE include)
 target_compile_features(cpp-agent PRIVATE cxx_std_17)
@@ -37,6 +38,7 @@ target_link_libraries(cpp-agent PRIVATE
     fwpuclnt
     iphlpapi
     ole32
+    pdh
     psapi
     rpcrt4
     shell32

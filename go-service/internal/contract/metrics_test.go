@@ -7,15 +7,17 @@ import (
 
 func TestProcessMetricsJSONContract(t *testing.T) {
 	metrics := ProcessMetrics{
-		Timestamp:         "2026-12-07T10:43:00Z",
-		PID:               42,
-		AppName:           "example.exe",
-		CPUPercent:        12.5,
-		RAMMB:             64,
-		SystemCPUPercent:  22.5,
-		SystemRAMMB:       16384,
-		SystemDiskPercent: 45.5,
-		RemoteIPs:         []string{},
+		Timestamp:          "2026-12-07T10:43:00Z",
+		PID:                42,
+		AppName:            "example.exe",
+		CPUPercent:         12.5,
+		RAMMB:              64,
+		SystemCPUPercent:   22.5,
+		SystemRAMMB:        16384,
+		SystemDiskPercent:  45.5,
+		SystemDiskReadBPS:  2048,
+		SystemDiskWriteBPS: 4096,
+		RemoteIPs:          []string{},
 		RemoteEndpoints: []RemoteEndpoint{
 			{IP: "203.0.113.1", Port: 443},
 		},
@@ -38,7 +40,8 @@ func TestProcessMetricsJSONContract(t *testing.T) {
 	required := []string{
 		"timestamp", "pid", "app_name", "cpu_percent",
 		"ram_mb", "system_cpu_percent", "system_ram_mb",
-		"system_disk_percent", "cpu_temperature_c",
+		"system_disk_percent", "system_disk_read_bytes_per_sec",
+		"system_disk_write_bytes_per_sec", "cpu_temperature_c",
 		"remote_ips", "remote_endpoints", "bytes_sent", "bytes_recv",
 		"disk_read_bytes_per_sec", "disk_write_bytes_per_sec",
 	}

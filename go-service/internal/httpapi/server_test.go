@@ -125,7 +125,7 @@ func TestMetricsEndpointValidatesContractAndLoopback(t *testing.T) {
 	api, _ := newTestServer(t, "")
 	handler := api.Handler()
 
-	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":42,"app_name":"app.exe","cpu_percent":12.5,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"cpu_temperature_c":56.5,"remote_ips":[],"remote_endpoints":[],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":1024,"disk_write_bytes_per_sec":512}`
+	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":42,"app_name":"app.exe","cpu_percent":12.5,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"system_disk_read_bytes_per_sec":2048,"system_disk_write_bytes_per_sec":4096,"cpu_temperature_c":56.5,"remote_ips":[],"remote_endpoints":[],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":1024,"disk_write_bytes_per_sec":512}`
 	request := httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(body))
 	request.RemoteAddr = "192.0.2.10:4321"
 	response := httptest.NewRecorder()
@@ -149,7 +149,7 @@ func TestMetricsEndpointValidatesContractAndLoopback(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("valid metrics request status = %d, want %d; body=%s", response.Code, http.StatusAccepted, response.Body)
 	}
-	invalidEndpoint := `{"timestamp":"2026-12-07T10:43:00Z","pid":42,"app_name":"app.exe","cpu_percent":12.5,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[{"ip":"not-an-ip","port":443}],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":1024,"disk_write_bytes_per_sec":512}`
+	invalidEndpoint := `{"timestamp":"2026-12-07T10:43:00Z","pid":42,"app_name":"app.exe","cpu_percent":12.5,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"system_disk_read_bytes_per_sec":0,"system_disk_write_bytes_per_sec":0,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[{"ip":"not-an-ip","port":443}],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":1024,"disk_write_bytes_per_sec":512}`
 	request = httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(invalidEndpoint))
 	request.RemoteAddr = "127.0.0.1:4321"
 	response = httptest.NewRecorder()
@@ -175,6 +175,8 @@ func TestMetricsEndpointValidatesContractAndLoopback(t *testing.T) {
 		{name: "negative disk read", body: strings.Replace(body, `"disk_read_bytes_per_sec":1024`, `"disk_read_bytes_per_sec":-1`, 1)},
 		{name: "negative disk write", body: strings.Replace(body, `"disk_write_bytes_per_sec":512`, `"disk_write_bytes_per_sec":-1`, 1)},
 		{name: "missing disk read", body: strings.Replace(body, `"disk_read_bytes_per_sec":1024,`, ``, 1)},
+		{name: "negative system disk read", body: strings.Replace(body, `"system_disk_read_bytes_per_sec":2048`, `"system_disk_read_bytes_per_sec":-1`, 1)},
+		{name: "negative system disk write", body: strings.Replace(body, `"system_disk_write_bytes_per_sec":4096`, `"system_disk_write_bytes_per_sec":-1`, 1)},
 	}
 	for _, test := range invalidMetrics {
 		request = httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(test.body))
@@ -506,7 +508,7 @@ func TestAuthenticatedWebSocketStreamsMetrics(t *testing.T) {
 		}
 	}
 
-	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":88,"app_name":"live.exe","cpu_percent":2,"ram_mb":4,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[],"bytes_sent":3,"bytes_recv":5,"disk_read_bytes_per_sec":0,"disk_write_bytes_per_sec":0}`
+	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":88,"app_name":"live.exe","cpu_percent":2,"ram_mb":4,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"system_disk_read_bytes_per_sec":0,"system_disk_write_bytes_per_sec":0,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[],"bytes_sent":3,"bytes_recv":5,"disk_read_bytes_per_sec":0,"disk_write_bytes_per_sec":0}`
 	metricRequest, err := http.NewRequest(http.MethodPost, httpServer.URL+"/api/metrics", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -560,7 +562,7 @@ func TestMetricAnomalyIsStoredAndDispatchedToCppAgent(t *testing.T) {
 		<-backgroundDone
 	}()
 
-	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":7,"app_name":"worker.exe","cpu_percent":90,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":0,"disk_write_bytes_per_sec":0}`
+	body := `{"timestamp":"2026-12-07T10:43:00Z","pid":7,"app_name":"worker.exe","cpu_percent":90,"ram_mb":64,"system_cpu_percent":22.5,"system_ram_mb":16384,"system_disk_percent":45.5,"system_disk_read_bytes_per_sec":0,"system_disk_write_bytes_per_sec":0,"cpu_temperature_c":null,"remote_ips":[],"remote_endpoints":[],"bytes_sent":100,"bytes_recv":200,"disk_read_bytes_per_sec":0,"disk_write_bytes_per_sec":0}`
 	request := httptest.NewRequest(http.MethodPost, "/api/metrics", strings.NewReader(body))
 	request.RemoteAddr = "127.0.0.1:4321"
 	response := httptest.NewRecorder()

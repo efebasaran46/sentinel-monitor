@@ -14,6 +14,8 @@
     "system_cpu_percent",
     "system_ram_mb",
     "system_disk_percent",
+    "system_disk_read_bytes_per_sec",
+    "system_disk_write_bytes_per_sec",
     "cpu_temperature_c",
     "remote_ips",
     "remote_endpoints",
@@ -58,6 +60,16 @@
       "minimum": 0,
       "maximum": 100,
       "description": "Used capacity percentage of the Windows system drive."
+    },
+    "system_disk_read_bytes_per_sec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Total physical disk read rate in bytes per second from Windows PDH performance counters."
+    },
+    "system_disk_write_bytes_per_sec": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Total physical disk write rate in bytes per second from Windows PDH performance counters."
     },
     "cpu_temperature_c": {
       "type": ["number", "null"],

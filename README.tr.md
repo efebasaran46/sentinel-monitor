@@ -92,7 +92,7 @@ Yerel başlatıcı tüm hazırlık işlemlerini otomatik olarak gerçekleştirir
 
 ## Telemetri ve Metrikler
 
-Aracı, her saniye süreç başına bir yapılandırılmış metrik nesnesini `127.0.0.1:8081/api/metrics` adresindeki Go servisine gönderir. Servis, canlı dağıtım, uyarı değerlendirmesi ve dakikalık toplama öncesinde her alanı katı 15 alanlı sözleşmeye göre doğrular.
+Aracı, her saniye süreç başına bir yapılandırılmış metrik nesnesini `127.0.0.1:8081/api/metrics` adresindeki Go servisine gönderir. Servis, canlı dağıtım, uyarı değerlendirmesi ve dakikalık toplama öncesinde her alanı katı 17 alanlı sözleşmeye göre doğrular.
 
 ### Canlı Süreç Telemetrisi
 
@@ -105,7 +105,8 @@ Aracı, her saniye süreç başına bir yapılandırılmış metrik nesnesini `1
 
 - **Sistem CPU ve belleği**: toplam CPU yüzdesi ve MiB cinsinden toplam fiziksel bellek.
 - **Sistem disk kullanımı**: `system_disk_percent`, Windows sistem sürücüsündeki kullanılan kapasite yüzdesini bildirir.
-- **CPU sıcaklığı**: `cpu_temperature_c`, WMI `MSAcpi_ThermalZoneTemperature` üzerinden ACPI termal bölgelerini okur ve ortalama Santigrat değerini bildirir. Uyumlu sensörü olmayan sistemler JSON'da `null`, kontrol panelinde ise `N/A` gösterir; bu durum diğer telemetriyi etkilemez.
+- **Sistem disk G/Ç**: `system_disk_read_bytes_per_sec` ve `system_disk_write_bytes_per_sec`, Windows PDH sayaçlarından (`\PhysicalDisk(_Total)\Disk Read Bytes/sec` ve `\PhysicalDisk(_Total)\Disk Write Bytes/sec`) toplam fiziksel disk hızını bildirir.
+- **CPU sıcaklığı**: `cpu_temperature_c`, önce LibreHardwareMonitor/OpenHardwareMonitor WMI CPU sensörlerini, ardından Windows termal bölge performans sayaçlarını (en sıcak aktif bölgeyi seçerek) kontrol eder ve son olarak `MSAcpi_ThermalZoneTemperature` değerine düşer. Uyumlu sensörü olmayan sistemler JSON'da `null`, kontrol panelinde ise `N/A` gösterir; bu durum diğer telemetriyi etkilemez.
 
 ### Kalıcılık, Geçmiş ve Dışa Aktarma
 

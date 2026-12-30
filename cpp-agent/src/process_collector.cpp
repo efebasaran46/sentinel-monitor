@@ -249,6 +249,7 @@ std::map<std::uint32_t, ProcessMetrics> ProcessCollector::Collect(
     }
 
     const double systemDiskPercent = SystemDiskPercent();
+    const auto systemDiskIo = systemDiskIoReader_.Read();
     const auto cpuTemperature = temperatureReader_.ReadCelsius();
 
     SYSTEM_INFO systemInfo{};
@@ -330,6 +331,8 @@ std::map<std::uint32_t, ProcessMetrics> ProcessCollector::Collect(
         item.system_cpu_percent = systemCpuPercent;
         item.system_ram_mb = systemRamMb;
         item.system_disk_percent = systemDiskPercent;
+        item.system_disk_read_bytes_per_sec = systemDiskIo.readBytesPerSec;
+        item.system_disk_write_bytes_per_sec = systemDiskIo.writeBytesPerSec;
         item.cpu_temperature_c = cpuTemperature;
         item.disk_read_bytes_per_sec = diskReadBytesPerSec;
         item.disk_write_bytes_per_sec = diskWriteBytesPerSec;

@@ -224,6 +224,8 @@ std::string SerializeMetrics(const ProcessMetrics& metrics) {
          << ",\"system_cpu_percent\":" << metrics.system_cpu_percent
          << ",\"system_ram_mb\":" << metrics.system_ram_mb
          << ",\"system_disk_percent\":" << metrics.system_disk_percent
+         << ",\"system_disk_read_bytes_per_sec\":" << metrics.system_disk_read_bytes_per_sec
+         << ",\"system_disk_write_bytes_per_sec\":" << metrics.system_disk_write_bytes_per_sec
          << ",\"cpu_temperature_c\":";
     if (metrics.cpu_temperature_c.has_value()) {
         json << *metrics.cpu_temperature_c;
