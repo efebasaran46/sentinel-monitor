@@ -1,3 +1,4 @@
+#include "monitor/agent_config.hpp"
 #include "monitor/alert_server.hpp"
 #include "monitor/honeypot_shield.hpp"
 #include "monitor/http_client.hpp"
@@ -213,8 +214,8 @@ int main() {
     std::cout << "C++ agent is running. Alert listener: 127.0.0.1:9090\n"
               << "Metrics are sent to the Go service at 127.0.0.1:8081/api/metrics. "
                  "Press Ctrl+C to exit.\n";
-    if (std::getenv("SENTINEL_AGENT_TOKEN") == nullptr) {
-        std::cerr << "Process control is disabled: SENTINEL_AGENT_TOKEN is not set.\n";
+    if (!monitor::HasAgentToken()) {
+        std::cerr << "Process control is disabled: SENTINEL_AGENT_TOKEN is not set and the DPAPI configuration could not be read.\n";
     }
 
     monitor::ProcessCollector processCollector;

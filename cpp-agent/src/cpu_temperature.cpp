@@ -306,16 +306,27 @@ std::optional<double> CpuTemperatureReader::ReadAcpiThermalZones() const {
 }
 
 std::optional<double> CpuTemperatureReader::ReadCelsius() {
+    constexpr double kSmoothingAlpha = 0.25;
+    std::optional<double> raw;
     if (auto reading = ReadSensorNamespace(libreHardwareServices_)) {
-        return reading;
+        raw = reading;
+    } else if (auto reading = ReadSensorNamespace(openHardwareServices_)) {
+        raw = reading;
+    } else if (auto reading = ReadThermalZoneInformation()) {
+        raw = reading;
+    } else {
+        raw = ReadAcpiThermalZones();
     }
-    if (auto reading = ReadSensorNamespace(openHardwareServices_)) {
-        return reading;
+    if (!raw.has_value()) {
+        return std::nullopt;
     }
-    if (auto reading = ReadThermalZoneInformation()) {
-        return reading;
+    if (!smoothedCelsius_.has_value()) {
+        smoothedCelsius_ = *raw;
+    } else {
+        smoothedCelsius_ = kSmoothingAlpha * (*raw) +
+                           (1.0 - kSmoothingAlpha) * (*smoothedCelsius_);
     }
-    return ReadAcpiThermalZones();
+    return smoothedCelsius_;
 }
 
 }  // namespace monitor

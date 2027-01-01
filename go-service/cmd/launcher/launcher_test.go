@@ -90,6 +90,29 @@ func TestCertificateGeneration(t *testing.T) {
 	}
 }
 
+func TestAppendPathEntry(t *testing.T) {
+	if got := appendPathEntry("", `C:\Program Files\SentinelEDR`); got != `C:\Program Files\SentinelEDR` {
+		t.Fatalf("appendPathEntry(empty) = %q", got)
+	}
+	if got := appendPathEntry(`C:\Windows;C:\Tools`, `C:\Program Files\SentinelEDR`); got != `C:\Windows;C:\Tools;C:\Program Files\SentinelEDR` {
+		t.Fatalf("appendPathEntry = %q", got)
+	}
+	for _, existing := range []string{
+		`C:\Program Files\SentinelEDR`,
+		`C:\Windows;C:\Program Files\SentinelEDR`,
+		`C:\Windows;"C:\Program Files\SentinelEDR";C:\Tools`,
+		`C:\Windows;C:\Program Files\SentinelEDR\`,
+		`c:\windows;c:\program files\sentineledr`,
+	} {
+		if got := appendPathEntry(existing, `C:\Program Files\SentinelEDR`); got != existing {
+			t.Fatalf("appendPathEntry changed existing PATH %q to %q", existing, got)
+		}
+	}
+	if got := appendPathEntry(`C:\Windows;`, `C:\Program Files\SentinelEDR`); got != `C:\Windows;C:\Program Files\SentinelEDR` {
+		t.Fatalf("appendPathEntry trailing semicolon = %q", got)
+	}
+}
+
 func TestGenerateToken(t *testing.T) {
 	token, err := generateToken()
 	if err != nil {

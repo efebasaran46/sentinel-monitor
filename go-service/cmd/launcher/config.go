@@ -55,7 +55,22 @@ func loadSavedConfig(dataDir string) (savedConfig, error) {
 	if cfg.Username == "" || cfg.Password == "" || cfg.AgentToken == "" {
 		return savedConfig{}, errors.New("saved configuration is incomplete")
 	}
+	if !isValidAgentToken(cfg.AgentToken) {
+		return savedConfig{}, errors.New("saved agent token is not a 64-character hexadecimal value")
+	}
 	return cfg, nil
+}
+
+func isValidAgentToken(token string) bool {
+	if len(token) != 64 {
+		return false
+	}
+	for _, r := range token {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 func saveConfig(dataDir string, cfg savedConfig) error {
@@ -68,8 +83,21 @@ func saveConfig(dataDir string, cfg savedConfig) error {
 		return fmt.Errorf("encrypt configuration: %w", err)
 	}
 	encoded := base64.StdEncoding.EncodeToString(protected)
-	if err := os.WriteFile(configPath(dataDir), []byte(encoded), 0o600); err != nil {
+	targetPath := configPath(dataDir)
+	tempPath := targetPath + ".tmp"
+	if err := os.WriteFile(tempPath, []byte(encoded), 0o600); err != nil {
 		return fmt.Errorf("write configuration: %w", err)
+	}
+	if err := os.Rename(tempPath, targetPath); err != nil {
+		_ = os.Remove(tempPath)
+		return fmt.Errorf("replace configuration: %w", err)
+	}
+	reloaded, err := loadSavedConfig(dataDir)
+	if err != nil {
+		return fmt.Errorf("verify saved configuration: %w", err)
+	}
+	if reloaded.AgentToken != cfg.AgentToken {
+		return errors.New("verify saved configuration: agent token mismatch after reload")
 	}
 	return nil
 }

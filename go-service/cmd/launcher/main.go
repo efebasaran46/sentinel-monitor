@@ -57,9 +57,10 @@ func run(reader *bufio.Reader) error {
 	if err != nil {
 		return fmt.Errorf("%w; build the C++ agent with the instructions in AGENTS.md", err)
 	}
+	cliPath, _ := findExecutable(exeDir, "sentinel-cli.exe")
 
 	setupMode := strings.Contains(strings.ToLower(filepath.Base(mustExecutable())), "setup")
-	installed, err := maybeInstall(exeDir, monitorPath, agentPath, setupMode, reader)
+	installed, err := maybeInstall(exeDir, monitorPath, agentPath, cliPath, setupMode, reader)
 	if err != nil {
 		return err
 	}
@@ -82,6 +83,11 @@ func run(reader *bufio.Reader) error {
 		fmt.Println("Credentials and agent token were encrypted and saved with Windows DPAPI.")
 	} else {
 		fmt.Println("Loaded the saved configuration.")
+	}
+
+	if killed := terminateStaleProcesses("monitor.exe", "cpp-agent.exe"); killed > 0 {
+		fmt.Printf("Stopped %d stale Sentinel Monitor process(es).\n", killed)
+		time.Sleep(250 * time.Millisecond)
 	}
 
 	certs := defaultCertificatePaths(dataDir)
@@ -262,7 +268,7 @@ func generateToken() (string, error) {
 	return hex.EncodeToString(raw), nil
 }
 
-func maybeInstall(exeDir, monitorPath, agentPath string, setupMode bool, reader *bufio.Reader) (bool, error) {
+func maybeInstall(exeDir, monitorPath, agentPath, cliPath string, setupMode bool, reader *bufio.Reader) (bool, error) {
 	installDir, err := programFilesDir()
 	if err != nil {
 		return false, nil
@@ -281,8 +287,11 @@ func maybeInstall(exeDir, monitorPath, agentPath string, setupMode bool, reader 
 	if !install {
 		return false, nil
 	}
+	if cliPath == "" {
+		fmt.Println("Warning: sentinel-cli.exe was not found; the terminal CLI will not be installed.")
+	}
 	if isElevated() {
-		shortcutCreated, err := installFiles(monitorPath, agentPath, installDir)
+		shortcutCreated, err := installFiles(monitorPath, agentPath, cliPath, installDir)
 		if err != nil {
 			return true, err
 		}
@@ -315,11 +324,15 @@ func runElevatedInstall(exeDir string) error {
 	if err != nil {
 		return err
 	}
+	cliPath, _ := findExecutable(exeDir, "sentinel-cli.exe")
 	installDir, err := programFilesDir()
 	if err != nil {
 		return err
 	}
-	shortcutCreated, err := installFiles(monitorPath, agentPath, installDir)
+	if cliPath == "" {
+		fmt.Println("Warning: sentinel-cli.exe was not found; the terminal CLI will not be installed.")
+	}
+	shortcutCreated, err := installFiles(monitorPath, agentPath, cliPath, installDir)
 	if err != nil {
 		return err
 	}
@@ -335,7 +348,7 @@ func runElevatedInstall(exeDir string) error {
 	return nil
 }
 
-func installFiles(monitorPath, agentPath, installDir string) (bool, error) {
+func installFiles(monitorPath, agentPath, cliPath, installDir string) (bool, error) {
 	if err := os.MkdirAll(installDir, 0o755); err != nil {
 		return false, fmt.Errorf("create install directory: %w", err)
 	}
@@ -357,6 +370,20 @@ func installFiles(monitorPath, agentPath, installDir string) (bool, error) {
 		if err := copyFile(agentPath, agentTarget); err != nil {
 			return false, fmt.Errorf("copy agent: %w", err)
 		}
+	}
+	if cliPath != "" {
+		cliTarget := filepath.Join(installDir, "sentinel-cli.exe")
+		if !samePath(cliPath, cliTarget) {
+			if err := copyFile(cliPath, cliTarget); err != nil {
+				return false, fmt.Errorf("copy sentinel-cli: %w", err)
+			}
+		}
+	}
+	pathChanged, err := addUserPath(installDir)
+	if err != nil {
+		fmt.Printf("Warning: could not add %s to the user PATH: %v\n", installDir, err)
+	} else if pathChanged {
+		fmt.Printf("Added %s to your user PATH; open a new terminal to run sentinel-cli.\n", installDir)
 	}
 	targetPlugins := filepath.Join(installDir, "plugins")
 	launcherPlugins := filepath.Join(filepath.Dir(self), "plugins")

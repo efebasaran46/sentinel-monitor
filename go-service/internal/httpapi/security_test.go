@@ -281,6 +281,54 @@ func TestWhitelistControlStoresHashSyncsAndAutoApproves(t *testing.T) {
 	}
 }
 
+func TestExpiredApprovalResolvesWithoutAgentCall(t *testing.T) {
+	agentCalls := 0
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		agentCalls++
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer agent.Close()
+
+	api, database := newTestServer(t, "")
+	api.commandURL = agent.URL + "/control"
+	api.agentToken = testAgentToken
+
+	hash := strings.Repeat("d", 64)
+	body := fmt.Sprintf(zeroTrustEventJSON, "zt-expired-1", 999999, hash)
+	eventRequest := httptest.NewRequest(http.MethodPost, "/api/security-events", strings.NewReader(body))
+	eventRequest.RemoteAddr = "127.0.0.1:4321"
+	eventResponse := httptest.NewRecorder()
+	api.Handler().ServeHTTP(eventResponse, eventRequest)
+	if eventResponse.Code != http.StatusAccepted {
+		t.Fatalf("event status = %d body=%s", eventResponse.Code, eventResponse.Body)
+	}
+
+	cookie := loginCookie(t, api.Handler())
+	controlRequest := httptest.NewRequest(http.MethodPost, "/api/processes/control",
+		strings.NewReader(`{"action":"allow_execution","approval_id":"zt-expired-1"}`))
+	controlRequest.AddCookie(cookie)
+	controlResponse := httptest.NewRecorder()
+	api.Handler().ServeHTTP(controlResponse, controlRequest)
+	if controlResponse.Code != http.StatusOK ||
+		!strings.Contains(controlResponse.Body.String(), `"status":"resolved"`) {
+		t.Fatalf("expired approval response = %d %s", controlResponse.Code, controlResponse.Body)
+	}
+	if agentCalls != 0 {
+		t.Fatalf("agent was called %d times for an expired approval", agentCalls)
+	}
+	events, err := database.ListSecurityEvents(context.Background(), store.SecurityEventFilter{
+		Limit:      10,
+		EventType:  contract.EventTypeZeroTrustDecision,
+		ApprovalID: "zt-expired-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].ActionTaken != contract.ActionTakenTerminated {
+		t.Fatalf("expired approval decision events = %+v", events)
+	}
+}
+
 func TestProcessControlRESTAndWebSocketForwardCommands(t *testing.T) {
 	controlCommands := make(chan contract.ProcessControlCommand, 4)
 	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

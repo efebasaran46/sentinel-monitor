@@ -24,6 +24,7 @@ private:
     IWbemServices* cimv2Services_{};
     IWbemServices* libreHardwareServices_{};
     IWbemServices* openHardwareServices_{};
+    std::optional<double> smoothedCelsius_;
     bool comInitialized_{};
 };
 

@@ -1,4 +1,5 @@
 #include "monitor/alert_server.hpp"
+#include "monitor/agent_config.hpp"
 #include "monitor/json.hpp"
 
 #include <Windows.h>
@@ -372,14 +373,7 @@ bool ConstantTimeEquals(const std::string& left, const std::string& right) {
 }
 
 bool IsAuthorizedTermination(const std::string& headers) {
-    std::array<char, kAgentTokenLength + 1> configuredToken{};
-    const DWORD length = GetEnvironmentVariableA(
-        "SENTINEL_AGENT_TOKEN", configuredToken.data(),
-        static_cast<DWORD>(configuredToken.size()));
-    if (length != kAgentTokenLength) {
-        return false;
-    }
-    const std::string expected(configuredToken.data(), length);
+    const std::string expected = GetAgentToken();
     if (!IsHexToken(expected)) {
         return false;
     }

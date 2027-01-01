@@ -409,8 +409,9 @@ func (s *Server) executeControl(ctx context.Context, request processControlReque
 		AppName:    request.AppName,
 		ApprovalID: request.ApprovalID,
 	}
-	if (request.Action == contract.CommandAllowExecution || request.Action == contract.CommandDenyExecution) &&
-		request.ApprovalID != "" {
+	isApprovalAction := request.Action == contract.CommandAllowExecution ||
+		request.Action == contract.CommandDenyExecution
+	if isApprovalAction && request.ApprovalID != "" {
 		record, ok, err := s.store.SecurityEventByApprovalID(ctx, request.ApprovalID)
 		if err != nil {
 			s.logger.Printf("look up pending approval %s: %v", request.ApprovalID, err)
@@ -427,6 +428,9 @@ func (s *Server) executeControl(ctx context.Context, request processControlReque
 		}
 		if command.AppName == "" {
 			command.AppName = "pending-process"
+		}
+		if command.PID > 4 && !processExists(command.PID) {
+			return s.resolveExpiredApproval(ctx, command)
 		}
 	}
 
@@ -453,6 +457,10 @@ func (s *Server) executeControl(ctx context.Context, request processControlReque
 		if hasLatest && (status == http.StatusNotFound || status == http.StatusConflict) {
 			s.removeLatestProcess(command.PID, latest.updatedAt)
 		}
+		if status == http.StatusNotFound && isApprovalAction && command.ApprovalID != "" &&
+			(command.PID <= 4 || !processExists(command.PID)) {
+			return s.resolveExpiredApproval(ctx, command)
+		}
 		return mappedStatus, nil, message
 	}
 	if hasLatest && command.Action == contract.CommandTerminate {
@@ -469,6 +477,45 @@ func (s *Server) executeControl(ctx context.Context, request processControlReque
 		controlEvent["approval_id"] = command.ApprovalID
 	}
 	s.broadcastJSON(controlEvent)
+	return http.StatusOK, body, ""
+}
+
+func (s *Server) resolveExpiredApproval(ctx context.Context,
+	command contract.ProcessControlCommand) (int, map[string]any, string) {
+	now := time.Now().UTC()
+	decision := contract.ZeroTrustDecisionEvent{
+		EventType:   contract.EventTypeZeroTrustDecision,
+		Timestamp:   now.Format(time.RFC3339),
+		ApprovalID:  command.ApprovalID,
+		PID:         command.PID,
+		ProcessName: command.AppName,
+		Decision:    "DENIED",
+		ActionTaken: contract.ActionTakenTerminated,
+	}
+	severity, title, message := describeSecurityEvent(decision)
+	record, err := s.store.SaveSecurityEvent(ctx, decision, now, now, severity, title, message)
+	if err != nil {
+		s.logger.Printf("persist expired approval %s: %v", command.ApprovalID, err)
+		return http.StatusInternalServerError, nil, "unable to persist expired approval resolution"
+	}
+	s.broadcastJSON(wsSecurityEventMessage{Type: "security_event", SecurityEventRecord: record})
+	controlEvent := map[string]any{
+		"type":        "process_control",
+		"status":      "ok",
+		"action":      command.Action,
+		"pid":         command.PID,
+		"app_name":    command.AppName,
+		"approval_id": command.ApprovalID,
+		"resolved":    true,
+	}
+	s.broadcastJSON(controlEvent)
+	body := map[string]any{
+		"status":      "resolved",
+		"action":      command.Action,
+		"pid":         command.PID,
+		"app_name":    command.AppName,
+		"approval_id": command.ApprovalID,
+	}
 	return http.StatusOK, body, ""
 }
 

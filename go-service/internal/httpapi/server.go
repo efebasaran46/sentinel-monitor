@@ -151,20 +151,8 @@ func New(database *store.Store, processAggregator *aggregator.Aggregator,
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/login", s.login)
-	mux.HandleFunc("/api/logout", s.logout)
-	mux.HandleFunc("/api/metrics", s.receiveMetric)
-	mux.HandleFunc("/api/history", s.history)
-	mux.HandleFunc("/api/capabilities", s.capabilities)
-	mux.HandleFunc("/api/connect-info", s.connectInfo)
-	mux.HandleFunc("/api/connect-qr", s.connectQRCode)
-	mux.HandleFunc("/api/processes/terminate", s.terminateProcess)
-	mux.HandleFunc("/api/processes/control", s.controlProcess)
-	mux.HandleFunc("/api/security-events", s.securityEvents)
-	mux.HandleFunc("/api/whitelist", s.whitelist)
+	s.registerAPIRoutes(mux)
 	s.registerPluginRoutes(mux)
-	mux.HandleFunc("/ws", s.webSocket)
-	mux.HandleFunc("/healthz", s.health)
 	dashboard, err := embeddedDashboard()
 	if err != nil {
 		s.logger.Printf("open embedded dashboard: %v", err)
@@ -183,16 +171,55 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
+func (s *Server) registerAPIRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/login", s.login)
+	mux.HandleFunc("/api/logout", s.logout)
+	mux.HandleFunc("/api/metrics", s.receiveMetric)
+	mux.HandleFunc("/api/history", s.history)
+	mux.HandleFunc("/api/capabilities", s.capabilities)
+	mux.HandleFunc("/api/connect-info", s.connectInfo)
+	mux.HandleFunc("/api/connect-qr", s.connectQRCode)
+	mux.HandleFunc("/api/processes/terminate", s.terminateProcess)
+	mux.HandleFunc("/api/processes/control", s.controlProcess)
+	mux.HandleFunc("/api/security-events", s.securityEvents)
+	mux.HandleFunc("/api/events", s.securityEvents)
+	mux.HandleFunc("/api/whitelist", s.whitelist)
+	mux.HandleFunc("/ws", s.webSocket)
+	mux.HandleFunc("/healthz", s.health)
+}
+
+func (s *Server) RuntimeHandler() http.Handler {
+	mux := http.NewServeMux()
+	s.registerAPIRoutes(mux)
+	s.registerPluginRoutes(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; connect-src 'self' ws: wss:")
+		mux.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) AgentHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/metrics", s.receiveMetric)
 	mux.HandleFunc("/api/security-events", s.securityEvents)
+	mux.HandleFunc("/api/events", s.securityEvents)
 	s.registerPluginRoutes(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) Subscribe(buffer int) (<-chan []byte, func()) {
+	return s.hub.subscribe(buffer)
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {

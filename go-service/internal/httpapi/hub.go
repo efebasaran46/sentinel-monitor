@@ -32,17 +32,50 @@ func (c *webSocketClient) close() {
 }
 
 type hub struct {
-	mu      sync.Mutex
-	clients map[*webSocketClient]struct{}
-	closed  bool
-	logger  *log.Logger
+	mu             sync.Mutex
+	clients        map[*webSocketClient]struct{}
+	subscribers    map[uint64]chan []byte
+	nextSubscriber uint64
+	closed         bool
+	logger         *log.Logger
 }
 
 func newHub(logger *log.Logger) *hub {
 	return &hub{
-		clients: make(map[*webSocketClient]struct{}),
-		logger:  logger,
+		clients:     make(map[*webSocketClient]struct{}),
+		subscribers: make(map[uint64]chan []byte),
+		logger:      logger,
 	}
+}
+
+func (h *hub) subscribe(buffer int) (<-chan []byte, func()) {
+	if buffer <= 0 {
+		buffer = 64
+	}
+	channel := make(chan []byte, buffer)
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		close(channel)
+		return channel, func() {}
+	}
+	h.nextSubscriber++
+	id := h.nextSubscriber
+	h.subscribers[id] = channel
+	h.mu.Unlock()
+	var once sync.Once
+	unsubscribe := func() {
+		once.Do(func() {
+			h.mu.Lock()
+			current, ok := h.subscribers[id]
+			if ok {
+				delete(h.subscribers, id)
+				close(current)
+			}
+			h.mu.Unlock()
+		})
+	}
+	return channel, unsubscribe
 }
 
 func (h *hub) register(conn *websocket.Conn) *webSocketClient {
@@ -84,6 +117,20 @@ func (h *hub) broadcast(payload []byte) {
 			}
 		}
 	}
+	for _, subscriber := range h.subscribers {
+		select {
+		case subscriber <- payload:
+		default:
+			select {
+			case <-subscriber:
+			default:
+			}
+			select {
+			case subscriber <- payload:
+			default:
+			}
+		}
+	}
 }
 
 func (h *hub) close() {
@@ -92,6 +139,10 @@ func (h *hub) close() {
 	for client := range h.clients {
 		delete(h.clients, client)
 		client.close()
+	}
+	for id, subscriber := range h.subscribers {
+		delete(h.subscribers, id)
+		close(subscriber)
 	}
 	h.mu.Unlock()
 }

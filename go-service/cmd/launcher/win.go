@@ -21,24 +21,97 @@ const (
 )
 
 var (
-	shell32DLL              = syscall.NewLazyDLL("shell32.dll")
-	ole32DLL                = syscall.NewLazyDLL("ole32.dll")
-	advapi32DLL             = syscall.NewLazyDLL("advapi32.dll")
-	procShellExecuteW       = shell32DLL.NewProc("ShellExecuteW")
+	shell32DLL               = syscall.NewLazyDLL("shell32.dll")
+	ole32DLL                 = syscall.NewLazyDLL("ole32.dll")
+	advapi32DLL              = syscall.NewLazyDLL("advapi32.dll")
+	user32DLL                = syscall.NewLazyDLL("user32.dll")
+	procShellExecuteW        = shell32DLL.NewProc("ShellExecuteW")
 	procSHGetKnownFolderPath = shell32DLL.NewProc("SHGetKnownFolderPath")
-	procCoInitializeEx      = ole32DLL.NewProc("CoInitializeEx")
-	procCoUninitialize      = ole32DLL.NewProc("CoUninitialize")
-	procCoCreateInstance    = ole32DLL.NewProc("CoCreateInstance")
-	procCoTaskMemFree       = ole32DLL.NewProc("CoTaskMemFree")
-	procOpenProcessToken    = advapi32DLL.NewProc("OpenProcessToken")
-	procGetTokenInfo        = advapi32DLL.NewProc("GetTokenInformation")
-	procSetPriorityClass    = kernel32DLL.NewProc("SetPriorityClass")
-	procGetConsoleMode      = kernel32DLL.NewProc("GetConsoleMode")
-	procSetConsoleMode      = kernel32DLL.NewProc("SetConsoleMode")
-	procGetStdHandle        = kernel32DLL.NewProc("GetStdHandle")
-	procGetCurrentProcess   = kernel32DLL.NewProc("GetCurrentProcess")
-	procCloseHandle         = kernel32DLL.NewProc("CloseHandle")
+	procCoInitializeEx       = ole32DLL.NewProc("CoInitializeEx")
+	procCoUninitialize       = ole32DLL.NewProc("CoUninitialize")
+	procCoCreateInstance     = ole32DLL.NewProc("CoCreateInstance")
+	procCoTaskMemFree        = ole32DLL.NewProc("CoTaskMemFree")
+	procSendMessageTimeoutW  = user32DLL.NewProc("SendMessageTimeoutW")
+	procOpenProcessToken     = advapi32DLL.NewProc("OpenProcessToken")
+	procGetTokenInfo         = advapi32DLL.NewProc("GetTokenInformation")
+	procRegOpenKeyExW        = advapi32DLL.NewProc("RegOpenKeyExW")
+	procRegQueryValueExW     = advapi32DLL.NewProc("RegQueryValueExW")
+	procRegSetValueExW       = advapi32DLL.NewProc("RegSetValueExW")
+	procRegCloseKey          = advapi32DLL.NewProc("RegCloseKey")
+	procSetPriorityClass     = kernel32DLL.NewProc("SetPriorityClass")
+	procGetConsoleMode       = kernel32DLL.NewProc("GetConsoleMode")
+	procSetConsoleMode       = kernel32DLL.NewProc("SetConsoleMode")
+	procGetStdHandle         = kernel32DLL.NewProc("GetStdHandle")
+	procGetCurrentProcess    = kernel32DLL.NewProc("GetCurrentProcess")
+	procCloseHandle          = kernel32DLL.NewProc("CloseHandle")
+	procCreateToolhelp32     = kernel32DLL.NewProc("CreateToolhelp32Snapshot")
+	procProcess32FirstW      = kernel32DLL.NewProc("Process32FirstW")
+	procProcess32NextW       = kernel32DLL.NewProc("Process32NextW")
+	procTerminateProcess     = kernel32DLL.NewProc("TerminateProcess")
+	procWaitForSingleObject  = kernel32DLL.NewProc("WaitForSingleObject")
+	procOpenProcess          = kernel32DLL.NewProc("OpenProcess")
 )
+
+type processEntry32W struct {
+	Size            uint32
+	Usage           uint32
+	ProcessID       uint32
+	DefaultHeapID   uintptr
+	ModuleID        uint32
+	Threads         uint32
+	ParentProcessID uint32
+	PriorityClass   int32
+	Flags           uint32
+	ExeFile         [260]uint16
+}
+
+func terminateStaleProcesses(names ...string) int {
+	if len(names) == 0 {
+		return 0
+	}
+	wanted := make(map[string]bool, len(names))
+	for _, name := range names {
+		wanted[strings.ToLower(name)] = true
+	}
+	const (
+		th32csSnapProcess   = 0x00000002
+		processTerminate    = 0x0001
+		synchronize         = 0x00100000
+		infiniteWaitTimeout = 5000
+	)
+	snapshot, _, _ := procCreateToolhelp32.Call(th32csSnapProcess, 0)
+	if snapshot == 0 || snapshot == ^uintptr(0) {
+		return 0
+	}
+	defer procCloseHandle.Call(snapshot)
+
+	var entry processEntry32W
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	killed := 0
+	self := uint32(os.Getpid())
+	result, _, _ := procProcess32FirstW.Call(snapshot, uintptr(unsafe.Pointer(&entry)))
+	for result != 0 {
+		processName := strings.ToLower(syscall.UTF16ToString(entry.ExeFile[:]))
+		if wanted[processName] && entry.ProcessID != 0 && entry.ProcessID != self {
+			handle, _, _ := procOpenProcess.Call(
+				uintptr(processTerminate|synchronize),
+				0,
+				uintptr(entry.ProcessID),
+			)
+			if handle != 0 {
+				terminated, _, _ := procTerminateProcess.Call(handle, 1)
+				if terminated != 0 {
+					killed++
+					procWaitForSingleObject.Call(handle, infiniteWaitTimeout)
+				}
+				procCloseHandle.Call(handle)
+			}
+		}
+		entry.Size = uint32(unsafe.Sizeof(entry))
+		result, _, _ = procProcess32NextW.Call(snapshot, uintptr(unsafe.Pointer(&entry)))
+	}
+	return killed
+}
 
 func shellExecute(verb, file, params, directory string, show int) error {
 	verbPtr, err := syscall.UTF16PtrFromString(verb)
@@ -389,4 +462,145 @@ func programFilesDir() (string, error) {
 		return "", errors.New("Program Files directory is unavailable")
 	}
 	return filepath.Join(root, "SentinelEDR"), nil
+}
+
+func normalizePathEntry(entry string) string {
+	entry = strings.TrimSpace(entry)
+	entry = strings.Trim(entry, `"`)
+	if entry == "" {
+		return ""
+	}
+	return strings.TrimRight(filepath.Clean(entry), `\/`)
+}
+
+func appendPathEntry(existing, directory string) string {
+	directory = strings.TrimSpace(directory)
+	if directory == "" {
+		return existing
+	}
+	target := normalizePathEntry(directory)
+	if target == "" {
+		return existing
+	}
+	for _, entry := range strings.Split(existing, ";") {
+		candidate := normalizePathEntry(entry)
+		if candidate != "" && strings.EqualFold(candidate, target) {
+			return existing
+		}
+	}
+	trimmed := strings.TrimRight(existing, ";")
+	if strings.TrimSpace(trimmed) == "" {
+		return directory
+	}
+	return trimmed + ";" + directory
+}
+
+func addUserPath(directory string) (bool, error) {
+	directory = strings.TrimSpace(directory)
+	if directory == "" {
+		return false, errors.New("PATH directory cannot be empty")
+	}
+	const (
+		hkeyCurrentUser = uintptr(0x80000001)
+		keyQueryValue   = uintptr(0x0001)
+		keySetValue     = uintptr(0x0002)
+		regSZ           = uint32(1)
+		regExpandSZ     = uint32(2)
+	)
+	keyName, err := syscall.UTF16PtrFromString(`Environment`)
+	if err != nil {
+		return false, err
+	}
+	var hkey uintptr
+	result, _, callErr := procRegOpenKeyExW.Call(
+		hkeyCurrentUser,
+		uintptr(unsafe.Pointer(keyName)),
+		0,
+		keyQueryValue|keySetValue,
+		uintptr(unsafe.Pointer(&hkey)),
+	)
+	if result != 0 {
+		return false, fmt.Errorf("open user environment registry key: %w", callErr)
+	}
+	defer procRegCloseKey.Call(hkey)
+
+	valueName, err := syscall.UTF16PtrFromString("Path")
+	if err != nil {
+		return false, err
+	}
+	var valueType uint32
+	var size uint32
+	result, _, callErr = procRegQueryValueExW.Call(
+		hkey,
+		uintptr(unsafe.Pointer(valueName)),
+		0,
+		uintptr(unsafe.Pointer(&valueType)),
+		0,
+		uintptr(unsafe.Pointer(&size)),
+	)
+	existing := ""
+	if result == 0 && size > 0 {
+		buffer := make([]uint16, (size+1)/2)
+		result, _, callErr = procRegQueryValueExW.Call(
+			hkey,
+			uintptr(unsafe.Pointer(valueName)),
+			0,
+			uintptr(unsafe.Pointer(&valueType)),
+			uintptr(unsafe.Pointer(&buffer[0])),
+			uintptr(unsafe.Pointer(&size)),
+		)
+		if result != 0 {
+			return false, fmt.Errorf("read user PATH: %w", callErr)
+		}
+		existing = syscall.UTF16ToString(buffer)
+	} else if result != 0 && result != 2 {
+		return false, fmt.Errorf("read user PATH: %w", callErr)
+	}
+	updated := appendPathEntry(existing, directory)
+	if updated == existing {
+		return false, nil
+	}
+	if valueType != regSZ && valueType != regExpandSZ {
+		valueType = regExpandSZ
+	}
+	data, err := syscall.UTF16FromString(updated)
+	if err != nil {
+		return false, fmt.Errorf("encode user PATH: %w", err)
+	}
+	result, _, callErr = procRegSetValueExW.Call(
+		hkey,
+		uintptr(unsafe.Pointer(valueName)),
+		0,
+		uintptr(valueType),
+		uintptr(unsafe.Pointer(&data[0])),
+		uintptr(len(data)*2),
+	)
+	if result != 0 {
+		return false, fmt.Errorf("update user PATH: %w", callErr)
+	}
+	notifyEnvironmentChanged()
+	return true, nil
+}
+
+func notifyEnvironmentChanged() {
+	const (
+		hwndBroadcast    = uintptr(0xffff)
+		wmSettingChange  = uintptr(0x001A)
+		smtoAbortIfHung  = uintptr(0x0002)
+		messageTimeoutMS = uintptr(5000)
+	)
+	valueName, err := syscall.UTF16PtrFromString("Environment")
+	if err != nil {
+		return
+	}
+	var result uintptr
+	_, _, _ = procSendMessageTimeoutW.Call(
+		hwndBroadcast,
+		wmSettingChange,
+		0,
+		uintptr(unsafe.Pointer(valueName)),
+		smtoAbortIfHung,
+		messageTimeoutMS,
+		uintptr(unsafe.Pointer(&result)),
+	)
 }

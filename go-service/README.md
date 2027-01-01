@@ -5,7 +5,11 @@ is supported); WebSocket support uses Gorilla WebSocket. The responsive web
 dashboard is embedded in the binary with `go:embed`. Metrics match
 `../contracts/metrics.schema.json` and include per-process disk read/write
 rates, system disk usage, and an optional `cpu_temperature_c` value that is
-`null` when no compatible ACPI thermal sensor is available.
+`null` when no compatible thermal sensor is available; valid temperatures are
+exponentially smoothed by the agent (25% new reading, 75% previous). The module also
+contains the native launcher and `sentinel-cli`, a hybrid terminal client that
+attaches to a running monitor over HTTPS/WebSocket or starts an API-only
+standalone runtime on loopback.
 
 ```powershell
 $env:MONITOR_USERNAME = "admin"
@@ -21,10 +25,11 @@ go test ./...
 go build ./cmd/monitor
 ```
 
-Build the native one-click launcher and optional setup executable, plus the
-reference plugin:
+Build the terminal client, native one-click launcher, optional setup
+executable, and reference plugin:
 
 ```powershell
+go build -o ..\sentinel-cli.exe ./cmd/sentinel-cli
 go build -o ..\SentinelLauncher.exe ./cmd/launcher
 Copy-Item ..\SentinelLauncher.exe ..\SentinelSetup.exe
 go build -o ..\plugins\sample-plugin.exe ./cmd/sample-plugin
@@ -39,7 +44,10 @@ and stores credentials encrypted with Windows DPAPI under
 Windows `HIGH` priority class (agent elevated through UAC), waits for
 `https://localhost:8080/healthz`, and opens the dashboard. Certificates, the
 SQLite database, and `monitor.log` are kept under `%LOCALAPPDATA%\SentinelEDR`.
-Pass `--configure` to replace the saved credentials and token.
+Pass `--configure` to replace the saved credentials and token. Before starting
+the services, the native launcher attempts to terminate existing processes
+named `monitor.exe` and `cpp-agent.exe`; it still refuses to start if ports 8080
+or 9090 are occupied by other processes.
 
 After the health check passes, the launcher scans the top-level `plugins/`
 folder next to itself (or next to the installed `monitor.exe`) for `.exe` files.
@@ -50,12 +58,63 @@ at or above 9101). Plugin stdout/stderr is appended to
 `%LOCALAPPDATA%\SentinelEDR\plugin-<name>.log`. The launcher stays in the
 foreground as a supervisor; when the monitor exits or `Ctrl+C` is pressed, all
 plugin processes are terminated. The installed copy also copies the source
-`plugins/` folder during installation.
+`plugins/` folder during installation. If `sentinel-cli.exe` is present next to
+the launcher, installation copies it to Program Files and adds that directory
+to the current user's `PATH`; a warning is printed when the binary is missing.
+
+## Terminal Client and Standalone Runtime
+
+`sentinel-cli` reads the DPAPI-protected launcher configuration at
+`%LOCALAPPDATA%\SentinelEDR\config.dat` for username/password hints and the
+agent token. It prompts for the username and masked password in the terminal,
+verifies them against the saved values with constant-time comparison (three
+attempts), and never rewrites `config.dat`. It loads
+`%LOCALAPPDATA%\KasaLocalCA\root.cer` when present as the trusted root for
+HTTPS requests.
+
+```powershell
+sentinel-cli [tui] [--base-url URL] [--limit N]
+sentinel-cli status [--base-url URL] [--limit N]
+sentinel-cli alerts [--base-url URL] [--limit N]
+sentinel-cli --help
+```
+
+Before selecting a mode, the client requests `GET <base-url>/healthz` with a
+1.5-second timeout (default base URL `https://localhost:8080`; `--url` is an
+alias for `--base-url`). HTTP 200 selects remote mode: the client logs in with
+`POST /api/login`, keeps the session cookie in an HTTP cookie jar, and uses the
+HTTPS REST endpoints and `/ws` stream. Any probe failure selects standalone
+mode. Invalid URLs are rejected instead of silently falling back.
+
+Standalone mode starts an in-process Go runtime with the same store,
+aggregator, analyzer defaults (85% CPU, 5 MiB upload, 60-second cooldown),
+threat intelligence, plugin registry, and token-protected control flow as the
+normal service. It listens only on `127.0.0.1:8081` using `RuntimeHandler()`
+(API, WebSocket, health check, and plugin routes; `/` returns HTTP 404), uses
+the shared `%LOCALAPPDATA%\SentinelEDR\monitor.db`, creates an HTTP session
+manager with an 8-hour lifetime and `SecureCookie` disabled for the loopback
+HTTP listener, and retains history for 90 days. The local API client logs in
+with the saved credentials, and live TUI updates come from an in-memory hub
+subscription (`Server.Subscribe(512)`) instead of `/ws`.
+
+With process supervision enabled (the CLI default), standalone mode starts
+`cpp-agent.exe` hidden: directly when already elevated, otherwise through
+`ShellExecuteExW` with the `runas` verb (UAC). If `127.0.0.1:9090` is already
+occupied, the existing agent is reused and not owned or stopped by the CLI.
+Plugins directly under `plugins/` next to `sentinel-cli.exe` are SHA-256
+whitelisted in the same database, assigned free ports from `9101`, and started
+hidden with `SENTINEL_CORE_URL=http://127.0.0.1:8081`,
+`SENTINEL_AGENT_TOKEN`, and `SENTINEL_PLUGIN_PORT`; agent and plugin output go
+to `%LOCALAPPDATA%\SentinelEDR\cpp-agent.log` and `plugin-<name>.log`. On quit
+or `Ctrl+C`, the runtime stops plugins and any agent it started, cancels
+background tasks, shuts the HTTP server down, unsubscribes, and closes SQLite.
+Standalone startup fails if `127.0.0.1:8081` is already in use.
 
 For manual development, `.\starter.ps1` is still available. It loads the token
-from the Windows user environment and uses `sertificate` for HTTPS setup. Both
-launchers refuse to start when ports 8080/9090 are already owned; close any
-previously running service and agent first.
+from the Windows user environment and uses `sertificate` for HTTPS setup.
+`starter.ps1` refuses to start when ports 8080/9090 are already owned; close
+any previously running service and agent first. The native launcher performs
+the stale-process cleanup described above before its port check.
 
 `MONITOR_USERNAME` and `MONITOR_PASSWORD` are required; the password must be at
 least 12 characters. The service listens on `0.0.0.0:8080` by default so other
@@ -72,7 +131,10 @@ and creates `../sertificate/certs/localhost.crt` and
 must separately trust `%LOCALAPPDATA%\KasaLocalCA\root.cer`. Set both
 `MONITOR_TLS_CERT_FILE` and `MONITOR_TLS_KEY_FILE` before using `starter.ps1` to
 skip Python setup and use a custom certificate pair. The native launcher manages
-its own certificates automatically. The login cookie is always marked `Secure`.
+its own certificates automatically. The login cookie is marked `Secure` on the
+HTTPS service and by `starter.ps1`; only the loopback HTTP runtime used by
+`sentinel-cli` standalone mode disables the `Secure` flag for that local-only
+listener.
 
 The dashboard is available in English and Turkish (toggle with the EN/TR button).
 After signing in, use **Phone QR** to select a private LAN address and display a
@@ -81,9 +143,10 @@ authenticated session; no third-party QR service receives the LAN address. A
 phone must be on the same network and trust `%LOCALAPPDATA%\KasaLocalCA\root.cer`
 to avoid a certificate warning.
 
-The C++ agent sends metrics over HTTP to a separate loopback-only listener at
-`127.0.0.1:8081`; it is not exposed on the LAN and is not affected by dashboard
-TLS configuration.
+The C++ agent sends metrics over HTTP to a loopback-only API listener at
+`127.0.0.1:8081`, hosted either by `monitor.exe` or by the `sentinel-cli`
+standalone runtime; it is not exposed on the LAN and is not affected by
+dashboard TLS configuration.
 
 The login cookie is HttpOnly and SameSite=Strict. The generated CA is trusted
 only by the current Windows user; install its public certificate on other client
@@ -92,6 +155,8 @@ port 8080 to the public internet.
 
 ## Endpoints
 
+- `GET /healthz` returns `{"status":"ok"}` without authentication; the launcher
+  and `sentinel-cli` mode probe use it for readiness checks.
 - `POST /api/login` with `{"username":"...","password":"..."}` sets the session
   cookie.
 - `POST /api/logout` invalidates the current session.
@@ -110,7 +175,12 @@ port 8080 to the public internet.
   command to the local agent. Supported actions are `terminate`, `suspend`,
   `resume`, `quarantine`, `allow_execution`, `deny_execution`, and `whitelist`.
   The body accepts `action`, `pid`, `app_name`, and `approval_id`; `whitelist`
-  requires the `approval_id` of a pending zero-trust execution approval.
+  requires the `approval_id` of a pending zero-trust execution approval. For
+  allow/deny actions, if the pending process no longer exists (or the agent
+  reports it as not found), the service resolves the approval as
+  `DENIED`/terminated, persists a `ZERO_TRUST_DECISION` event, broadcasts the
+  resolution, and returns `{"status":"resolved",...}` instead of leaving a
+  stale approval.
 - `POST /api/security-events` is a loopback-only endpoint for agent security
   events (`BLOCKED_NETWORK`, `RANSOMWARE_SUSPENDED`,
   `ZERO_TRUST_SUSPICIOUS_EXECUTION`, and `ZERO_TRUST_DECISION`). It validates
@@ -118,7 +188,8 @@ port 8080 to the public internet.
   auto-approves whitelisted execution hashes.
 - `GET /api/security-events` requires a session and returns `{"events":[...]}`.
   Optional filters: `event_type`, `approval_id`, and `limit` (1-1000, default
-  100).
+  100). `/api/events` is an alias for `/api/security-events` on both the
+  authenticated handler and the loopback agent listener.
 - `GET /api/whitelist` requires a session and returns `{"entries":[...]}`.
   `DELETE /api/whitelist?sha256=<64-hex>` removes an execution whitelist entry.
 - `GET /ws` also delivers typed `security_event`, `process_control`,
@@ -129,7 +200,8 @@ port 8080 to the public internet.
   `alerts`. Optional filters: `pid`, `app_name`, RFC3339 `from`/`to`, and
   `limit` (1-1000).
 - `POST /api/plugins/register` is a loopback-only plugin endpoint (available on
-  both the agent listener at `127.0.0.1:8081` and the dashboard listener). It
+  the agent listener at `127.0.0.1:8081`, the dashboard listener, and the
+  standalone runtime listener). It
   requires `X-Sentinel-Token` (or `X-Agent-Token`) matching
   `SENTINEL_AGENT_TOKEN` and a body matching `../contracts/plugin.schema.json`
   (plugin `id`, `name`, `version`, loopback `control_url`, and declarative
@@ -159,6 +231,10 @@ port 8080 to the public internet.
   tokens with HTTP 401, and report HTTP 503 when `SENTINEL_AGENT_TOKEN` is not
   configured. `control_url` must use `http` on `127.0.0.1`, `localhost`, or
   `::1` with an explicit port and no path, query, fragment, or credentials.
+- `Handler()` mounts the embedded dashboard plus all API and plugin routes.
+  `RuntimeHandler()` mounts the same API, WebSocket, plugin, and health routes
+  without a dashboard; unmatched paths such as `/` return HTTP 404. The
+  standalone CLI runtime serves `RuntimeHandler()` on `127.0.0.1:8081`.
 
 The usage-history and security-alert screens can hide displayed entries in the
 current browser; these controls do not delete database rows. History rows are
@@ -196,9 +272,15 @@ reported by `GET /api/capabilities`.
 - `MONITOR_TLS_CERT_FILE` and `MONITOR_TLS_KEY_FILE` (optional custom paths; set both)
 - `MONITOR_DB_PATH` (default `monitor.db`)
 - `MONITOR_RETENTION_DAYS` (default `90`; accepted range `1`-`36500`)
-- `MONITOR_USERNAME`, `MONITOR_PASSWORD` (required)
+- `MONITOR_USERNAME`, `MONITOR_PASSWORD` (required for `monitor.exe` and
+  `starter.ps1`; `sentinel-cli` standalone mode uses the saved launcher
+  credentials and agent token from the DPAPI configuration instead)
 - `SENTINEL_AGENT_TOKEN` (optional 64-character hexadecimal token; set the
   same value for Go and C++ to enable process termination)
+- `sentinel-cli` standalone runtime overrides: fixed loopback listener
+  `127.0.0.1:8081`, no TLS/dashboard, analyzer defaults 85% CPU,
+  5 MiB upload, 60-second cooldown, 90-day retention, and 8-hour sessions; it
+  does not read `MONITOR_*` environment variables
 - Local C++ metrics listener (fixed at `127.0.0.1:8081`)
 - Launcher-provided plugin variables: `SENTINEL_CORE_URL` (default
   `http://127.0.0.1:8081` for the sample plugin), `SENTINEL_AGENT_TOKEN`
@@ -211,8 +293,11 @@ reported by `GET /api/capabilities`.
 - `MONITOR_BLOCKED_PORTS` (optional comma-separated ports from 1 to 65535)
 - `MONITOR_BLOCKED_DOMAINS` (optional comma-separated blocked domain names)
 
-The Go service and C++ agent must both be started with the same
-`SENTINEL_AGENT_TOKEN`; restart both after changing it. Dashboard requests are
+The Go service and C++ agent must both use the same
+`SENTINEL_AGENT_TOKEN`; restart both after changing it. The C++ agent resolves
+its token from `SENTINEL_AGENT_TOKEN` first and falls back to decrypting the
+`agent_token` stored in `%LOCALAPPDATA%\SentinelEDR\config.dat` when the
+environment variable is absent. Dashboard requests are
 forwarded by Go, so a successful direct request to the agent does not confirm
 that Go has the same token. A token mismatch is reported as HTTP 502 by the Go
 API and HTTP 401 by the agent; HTTP 403 from the agent means it refused a
